@@ -574,20 +574,35 @@ namespace ImageK.Macros
         private void print()
         {
             interp.inPrint = true;
-            interp.getLeftParen();
-            StringBuilder sb = new StringBuilder();
-            if (interp.nextToken() != ')')
+            string s = getFirstString();
+            if (interp.nextToken() == ',')
             {
-                sb.Append(getString());
-                while (interp.nextToken() == ',')
+                if (s == "~0~")
                 {
-                    interp.getComma();
-                    sb.Append(' ').Append(getString());
+                    if (writer == null)
+                        interp.error("File not open");
+                    string s2 = getLastString();
+                    if (writer != null)
+                    {
+                        if (s2.EndsWith("\n", StringComparison.Ordinal))
+                            writer.Write(s2);
+                        else
+                            writer.WriteLine(s2);
+                        writer.Flush();
+                    }
+                    interp.inPrint = false;
+                    return;
                 }
+                var sb = new StringBuilder(s);
+                do
+                {
+                    sb.Append(' ').Append(getNextString());
+                } while (interp.nextToken() == ',');
+                s = sb.ToString();
             }
             interp.getRightParen();
+            interp.log(s);
             interp.inPrint = false;
-            interp.log(sb.ToString());
         }
 
         private void showProgress()

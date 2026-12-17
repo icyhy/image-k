@@ -91,7 +91,7 @@ namespace ImageK.Plugin.Frame
 
         private static bool measureAll = true;
         private static bool onePerSlice = true;
-        private static bool restoreCentered;
+        private static bool _restoreCentered;
         private int prevID;
         private bool noUpdateMode;
         private int defaultLineWidth = 1;
@@ -148,10 +148,9 @@ namespace ImageK.Plugin.Frame
         public RoiManager(bool b)
         {
             Text = "ROI Manager";
-            // list = new JList();
-            // listModel = new DefaultListModel();
-            // list.setModel(listModel);
-            // errorMessage = null;
+            list = new ListBox { SelectionMode = SelectionMode.MultiExtended };
+            listModel = new List<string>();
+            errorMessage = null;
         }
 
         private void InitializeComponent()
@@ -966,7 +965,7 @@ namespace ImageK.Plugin.Frame
                     }
                 }
             }
-            if (showAllCheckbox.Checked && !restoreCentered && !noUpdateMode)
+            if (showAllCheckbox.Checked && !_restoreCentered && !noUpdateMode)
             {
                 roi.setImage(null);
                 imp.setRoi(roi);
@@ -975,7 +974,7 @@ namespace ImageK.Plugin.Frame
             Roi roi2 = (Roi)roi.clone();
             Rectangle r = roi2.getBounds();
             int width = imp.getWidth(), height = imp.getHeight();
-            if (restoreCentered)
+            if (_restoreCentered)
             {
                 ImageCanvas ic = imp.getCanvas();
                 if (ic!=null)
@@ -2531,38 +2530,19 @@ namespace ImageK.Plugin.Frame
             return list.Items.Count;
         }
         //
-        // /** Returns the count of selected ROIs. */
-        // public int selected()
-        // {
-        //     return getSelectedIndexes().length;
-        // }
-        //
-        // /** Returns the index of the specified Roi, or -1 if it is not found. */
-        // public int getRoiIndex(Roi roi)
-        // {
-        //     int n = getCount();
-        //     for (int i = 0; i<n; i++)
-        //     {
-        //         Roi roi2 = (Roi)rois.get(i);
-        //         if (roi==roi2)
-        //             return i;
-        //     }
-        //     return -1;
-        // }
-        //
-        // /** Returns the index of the first selected ROI or -1 if no ROI is selected. */
-        // public int getSelectedIndex()
-        // {
-        //     return list.getSelectedIndex();
-        // }
-        //
-        // /** Returns a reference to the ROI at the specified index. */
-        // public Roi getRoi(int index)
-        // {
-        //     if (index<0 || index>=getCount())
-        //         return null;
-        //     return (Roi)rois.get(index);
-        // }
+        /** Returns the count of selected ROIs. */
+        public int selected() => getSelectedIndexes().Length;
+
+        /** Returns the index of the first selected ROI or -1 if no ROI is selected. */
+        public int getSelectedIndex() => list.SelectedIndex;
+
+        /** Returns a reference to the ROI at the specified index. */
+        public Roi? getRoi(int index)
+        {
+            if (index < 0 || index >= getCount())
+                return null;
+            return (Roi?)rois[index];
+        }
         //
         /** Returns the ROIs as an array. */
         public Roi[] getRoisAsArray()
@@ -2576,44 +2556,202 @@ namespace ImageK.Plugin.Frame
             }
         }
         //
-        // /** Returns the selected ROIs as an array, or
-        //     all the ROIs if none are selected. */
-        // public Roi[] getSelectedRoisAsArray()
-        // {
-        //     int[] indexes = getIndexes();
-        //     int n = indexes.length;
-        //     Roi[] array = new Roi[n];
-        //     for (int i = 0; i<n; i++)
-        //         array[i] = (Roi)rois.get(indexes[i]);
-        //     return array;
-        // }
-        //
-        // /** Returns the name of the ROI with the specified index,
-        //  * or null if the index is out of range.
-        //  * See also: RoiManager.getName() macro function.
-        // */
-        // public String getName(int index)
-        // {
-        //     if (index>=0 && index<getCount())
-        //         return (String)listModel.getElementAt(index);
-        //     else
-        //         return null;
-        // }
-        //
-        // /** Returns the index of the first ROI with the
-        //  * specified name, or -1 if no ROI has that name.
-        //  * See also: RoiManager.getIndex() macro function.
-        // */
-        // public int getIndex(String name)
-        // {
-        //     Roi[] rois = getRoisAsArray();
-        //     for (int i = 0; i<rois.length; i++)
-        //     {
-        //         if (name.equals(rois[i].getName()))
-        //             return i;
-        //     }
-        //     return -1;
-        // }
+        /** Returns the selected ROIs as an array, or all the ROIs if none are selected. */
+        public Roi[] getSelectedRoisAsArray()
+        {
+            int[] indexes = getIndexes();
+            var array = new Roi[indexes.Length];
+            for (int i = 0; i < indexes.Length; i++)
+                array[i] = (Roi)rois[indexes[i]]!;
+            return array;
+        }
+
+        /** Returns the name of the ROI with the specified index, or null if out of range. */
+        public string? getName(int index)
+        {
+            if (index >= 0 && index < getCount())
+                return list.Items[index]?.ToString();
+            return null;
+        }
+
+        /** Returns the index of the first ROI with the specified name, or -1 if not found. */
+        public int getIndex(string? name)
+        {
+            if (name == null) return -1;
+            Roi[] arr = getRoisAsArray();
+            for (int i = 0; i < arr.Length; i++)
+            {
+                if (name.Equals(arr[i].getName(), StringComparison.Ordinal))
+                    return i;
+            }
+            return -1;
+        }
+
+        public static void restoreCentered(bool b) => _restoreCentered = b;
+
+        public void delete(int index)
+        {
+            int count = getCount();
+            if (count == 0 || index < 0 || index >= count) return;
+            rois.RemoveAt(index);
+            list.Items.RemoveAt(index);
+            if (listModel != null && index < listModel.Count) listModel.RemoveAt(index);
+            updateShowAll();
+        }
+
+        public void setGroup(int group)
+        {
+            foreach (int i in getIndexes())
+                getRoi(i)?.setGroup(group);
+            ImagePlus? imp = WindowManager.getCurrentImage();
+            imp?.draw();
+        }
+
+        public void setPosition(int position)
+        {
+            foreach (int i in getIndexes())
+                getRoi(i)?.setPosition(position);
+            ImagePlus? imp = WindowManager.getCurrentImage();
+            imp?.draw();
+        }
+
+        public void setPosition(int c, int z, int t)
+        {
+            foreach (int i in getIndexes())
+                getRoi(i)?.setPosition(c, z, t);
+            ImagePlus? imp = WindowManager.getCurrentImage();
+            imp?.draw();
+        }
+
+        public void selectPosition(int c, int z, int t)
+        {
+            var sel = new List<int>();
+            for (int i = 0; i < getCount(); i++)
+            {
+                Roi? roi = getRoi(i);
+                if (roi == null) continue;
+                int c2 = roi.getCPosition(), z2 = roi.getZPosition(), t2 = roi.getTPosition();
+                if ((c != 0 && c == c2) || (z != 0 && z == z2) || (t != 0 && t == t2))
+                    sel.Add(i);
+            }
+            setSelectedIndexes(sel.ToArray());
+        }
+
+        public void scale(double xscale, double yscale, bool centered)
+        {
+            int[] indexes = getIndexes();
+            for (int i = 0; i < indexes.Length; i++)
+            {
+                Roi? roi = getRoi(indexes[i]);
+                if (roi != null)
+                    rois[indexes[i]] = RoiScaler.scale(roi, xscale, yscale, centered);
+            }
+            updateShowAll();
+        }
+
+        public void rotate(double angle) => rotate(angle, double.NaN, double.NaN);
+
+        public void rotate(double angle, double xcenter, double ycenter)
+        {
+            bool useRoiCenter = double.IsNaN(xcenter);
+            int[] indexes = getIndexes();
+            for (int i = 0; i < indexes.Length; i++)
+            {
+                Roi? roi = getRoi(indexes[i]);
+                if (roi == null) continue;
+                if (useRoiCenter)
+                {
+                    FloatPolygon center = roi.getRotationCenter();
+                    xcenter = center.xpoints[0];
+                    ycenter = center.ypoints[0];
+                }
+                rois[indexes[i]] = RoiRotator.rotate(roi, angle, xcenter, ycenter);
+            }
+            updateShowAll();
+        }
+
+        public void translate(double dx, double dy)
+        {
+            Roi[] selected = getSelectedRoisAsArray();
+            for (int i = 0; i < selected.Length; i++)
+                selected[i].translate(dx, dy);
+            ImagePlus? imp = WindowManager.getCurrentImage();
+            imp?.draw();
+        }
+
+        public void multiCrop(string directory, string options)
+        {
+            ImagePlus? imp = getImage();
+            if (imp == null) return;
+            Roi? roiOrig = imp.getRoi();
+            Roi[] selected = getSelectedRoisAsArray();
+            if (selected.Length == 0) return;
+            ImagePlus[] images = imp.crop(selected);
+            options ??= "";
+            if (options.Contains("show", StringComparison.Ordinal))
+            {
+                ImageStack stack = ImageStack.create(images);
+                ImagePlus imgStack = new ImagePlus("CROPPED_" + imp.getTitle(), stack);
+                imgStack.setOverlay(Overlay.createStackOverlay(selected));
+                imgStack.Show();
+                if (roiOrig == null) imp.deleteRoi();
+            }
+            if (options.Contains("save", StringComparison.Ordinal))
+            {
+                string format = "tif";
+                if (options.Contains("png", StringComparison.Ordinal)) format = "png";
+                if (options.Contains("jpg", StringComparison.Ordinal)) format = "jpg";
+                for (int i = 0; i < images.Length; i++)
+                {
+                    Rectangle bounds = selected[i].getBounds();
+                    string title = IJ.pad(bounds.X, 4) + "-" + IJ.pad(bounds.Y, 4);
+                    IJ.saveAs(images[i], format, Path.Combine(directory, title + "." + format));
+                }
+            }
+        }
+
+        public void setSelectedIndexes(int[] indexes)
+        {
+            int count = getCount();
+            if (count == 0) return;
+            list.ClearSelected();
+            if (list.SelectionMode == SelectionMode.One && indexes.Length > 1)
+                list.SelectionMode = SelectionMode.MultiExtended;
+            foreach (int idx in indexes)
+            {
+                int clamped = Math.Clamp(idx, 0, count - 1);
+                list.SetSelected(clamped, true);
+            }
+        }
+
+        public void select(int index) => select(null, index);
+
+        public void select(ImagePlus? imp, int index)
+        {
+            if (index < 0)
+            {
+                deselect();
+                return;
+            }
+            int n = getCount();
+            if (index >= n) return;
+            list.ClearSelected();
+            list.SetSelected(index, true);
+            imp ??= WindowManager.getCurrentImage();
+            if (imp != null)
+                restore(imp, index, true);
+        }
+
+        public void selectGroup(int group)
+        {
+            var sel = new List<int>();
+            for (int i = 0; i < getCount(); i++)
+            {
+                Roi? roi = getRoi(i);
+                if (roi != null && roi.getGroup() == group) sel.Add(i);
+            }
+            setSelectedIndexes(sel.ToArray());
+        }
         //
         // /** Returns the name of the ROI with the specified index.
         //     Can be called from a macro using
@@ -2728,16 +2866,16 @@ namespace ImageK.Plugin.Frame
             //           showAll(NO_LABELS);
             //           if (Interpreter.isBatchMode()) IJ.wait(250);
             //       }
-            //       else if (cmd.equals("deselect")||cmd.indexOf("all")!=-1)
-            //       {
-            //           if (IJ.isMacOSX()) ignoreInterrupts = true;
-            //           deselect();
-            //           IJ.wait(50);
-            //       }
-            //       else if (cmd.equals("reset"))
-            //       {
-            //           reset();
-            //       }
+            else if (cmd.Equals("deselect") || cmd.IndexOf("all") != -1)
+            {
+                if (IJ.isMacOSX()) ignoreInterrupts = true;
+                deselect();
+                IJ.wait(50);
+            }
+            else if (cmd.Equals("reset"))
+            {
+                reset();
+            }
             //       else if (cmd.equals("debug"))
             //       {
             //           //IJ.log("Debug: "+debugCount);

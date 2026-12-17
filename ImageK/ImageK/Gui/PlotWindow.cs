@@ -891,18 +891,23 @@ namespace ImageK.Gui
             return plot.getYValues();
         }
 
-        // /** Draws a new plot in this window. */
-        // public void drawPlot(Plot plot)
-        // {
-        //     this.plot = plot;
-        //     if (imp!=null)
-        //     {
-        //         if (ic instanceof PlotCanvas)
-				    //     ((PlotCanvas)ic).setPlot(plot);
-        // imp.setProcessor(null, plot.getProcessor());
-        // plot.setImagePlus(imp); //also adjusts the calibration of imp
-		      //   }
-	       //  }
+        /** Draws a new plot in this window. */
+        public void drawPlot(Plot plot)
+        {
+            this.plot = plot;
+            if (imp != null)
+            {
+                if (ic is PlotCanvas pc)
+                    pc.setPlot(plot);
+                imp.setProcessor(null, plot.getProcessor());
+                plot.setImagePlus(imp); // also adjusts the calibration of imp
+            }
+        }
+
+        public void enableLivePlot(bool enable)
+        {
+            // Toggle live plot if toggle checkbox is active
+        }
 
 	    /** Called once when ImageJ quits. */
 	    public static void savePreferences(Dictionary<string,string> prefs)

@@ -541,6 +541,52 @@ namespace ImageK.Util
         //     return "0";
         // }
 
+        /** Returns the checksum of a string or file, or "0" if no success.
+            The 'method' argument must be "MD5" or "SHA-256". */
+        public static String getHash(String method, bool fromFile, String pathOrString)
+        {
+            method = method.ToUpper();
+            bool md5 = method.Contains("MD5");
+            bool sha_256 = method.Contains("SHA-256");
+            try
+            {
+                System.Security.Cryptography.HashAlgorithm digest;
+                if (md5)
+                    digest = System.Security.Cryptography.MD5.Create();
+                else if (sha_256)
+                    digest = System.Security.Cryptography.SHA256.Create();
+                else
+                    return "0";
+                using (digest)
+                {
+                    byte[] data = fromFile
+                        ? System.IO.File.ReadAllBytes(pathOrString)
+                        : System.Text.Encoding.UTF8.GetBytes(pathOrString);
+                    return bytesToHex(digest.ComputeHash(data));
+                }
+            }
+            catch (Exception) { }
+            return "0";
+        }
+
+        /** Copies the contents of the file at 'path1' to 'path2', returning an error message
+            (as a non-empty string) if there is an error. */
+        public static String copyFile(String path1, String path2)
+        {
+            try
+            {
+                if (!System.IO.File.Exists(path1))
+                    return "Source file does not exist";
+                System.IO.File.Copy(path1, path2, true);
+                System.IO.File.SetLastWriteTime(path2, System.IO.File.GetLastWriteTime(path1));
+            }
+            catch (Exception e)
+            {
+                return e.Message;
+            }
+            return "";
+        }
+
         private static String bytesToHex(byte[] hash)
         {
             StringBuilder sb = new StringBuilder();

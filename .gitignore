@@ -368,4 +368,6 @@ test-data/
 
 AGENTS.md
 
-/*.bmp
+*before_text.bmp
+*after_text.bmp
+*text_(*).bmp

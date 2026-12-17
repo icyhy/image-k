@@ -15,16 +15,17 @@
 | 维度 | 当前状态 |
 |---|---|
 | 参考基准 | `ImageJ 1.54` 核心源码（目标运行平台：`.NET 6 WinForms`） |
-| 核心业务类覆盖率 | **304 / 352（86.4%）** |
-| 自动化回归测试 | **457 / 457 全部通过**（`dotnet build` 0 错误） |
-| 详细清单与后续计划 | 见 [docs/porting-checklist-and-plan.md](docs/porting-checklist-and-plan.md)（阶段一～七已完成，阶段八～九待续） |
+| 核心业务类覆盖率 | **339 / 352（96.3%）**（可移植有效类 **339 / 339 = 100%**，其余 13 个为 Java Applet/AWT/JVM 专属 N/A 类） |
+| 显式未实现断点（`NotImplementedException`） | **0 处**（已 100% 清零并配备自动化守卫） |
+| 自动化回归测试 | **496 / 496 全部通过**（`dotnet build` 0 错误） |
+| 详细清单与后续计划 | 见 [docs/porting-checklist-and-plan.md](docs/porting-checklist-and-plan.md)（阶段一～阶段九已全部完成） |
 
 ---
 
 ## 目录结构
 
 - `ImageK/` — 核心工程源码与解决方案（`ImageK.sln`）
-- `test/ImageK.Tests/` — 零第三方依赖自动化回归测试集（457 个用例）
+- `test/ImageK.Tests/` — 零第三方依赖自动化回归测试集（496 个用例）
 - `docs/` — 功能移植盘点清单与阶段规划文档
 
 ---
@@ -43,9 +44,18 @@ dotnet run --project ../test/ImageK.Tests/ImageK.Tests.csproj
 
 ## 更新日志（Changelog）
 
-### 2026-12（阶段一～阶段七系统移植里程碑）
+### 2026-12（阶段一～阶段九全量核心移植里程碑）
 
-已完成 `ImageJ 1.54` 阶段一至阶段七的核⼼能力移植与回归验证（核心业务类 **304 / 352**，自动化测试 **457 / 457** 通过）：
+已完成 `ImageJ 1.54` 阶段一至阶段九的全量可移植核心能力移植与回归验证（核心业务类 **339 / 352（96.3%）**，可移植有效类 **339 / 339 = 100%**，全库 `NotImplementedException` **0 处**，自动化测试 **496 / 496** 全部通过）：
+
+- **阶段九：桌面主窗体交互完善、宏全量兼容与平台边界收口（9.1～9.2）**
+  - **9.2 宏函数全量兼容与平台边界确认**：将 `Macros/Functions.Namespaces.cs` 中全部 7 处 `shortcut:` 清零，补齐 `Math.*`（含 `erf`/`round`/`map`/`constrain`）、`Array.*`（`sequence`/`invert`/`delete`/`filter`/`findMaxima`/`findMinima`/`fourier`/`getVertexAngles`/`show`）、`File.*`（含 `open`/`print(f, ...)`/`close` 文件句柄 I/O、`openDialog`/`openSequence`/`openUrlAsString`/`copy`/`rename`/`dateLastModified`）、`IJ.*`（`pad`/`deleteRows`/`renameResults`/`maxMemory`/`checksum`）、`RoiManager.*`（同步解注 `RoiManager` 选中/分组/位置/缩放/旋转/平移/删除/`multiCrop` 方法）、`Overlay.*` 与 `Plot.*` 全量子命令，并实现基于 `.NET` 反射的 `call()`；新增 `StartupMacros` 兼容回归集与全套命名空间深度测试，明确 13 个 Java/AWT/JVM 专属 N/A 类边界。
+  - **9.1 主窗体与编辑器/录制器深化**：移植 `DragAndDrop`、`DragAndDropHandler`、`OtherInstance`（本机回环 TCP + 令牌校验单实例通信）与 `ImageListenerAdapter`（含 `ImageListener.imageSaved` 事件通知）；深化 `ImageK` 主窗体（端口/参数/`doCommand`/快捷键派发/拖放接入/`WindowManager.putBehind`）、`Editor`（菜单栏/打开保存还原/查找跳行/注释与控制符清理/单步调试 `debug`）及 `Recorder`（多参数 `record` 重载/`recordOption`/`recordRoi`/`saveCommand`/多脚本模式与配色录制）。
+
+- **阶段八：选项工具、格式读写扩展与底层异常清零（8.1～8.3）**
+  - **8.3 `NotImplementedException` 清零与底层硬化**：移植 `PlotDialog` 与 `PlotContentsDialog`，新增 `ShapeGeometryHelper` 扩展 `Area` 通用平面安排多边形布尔与曲线展平，打通 `BasicStroke.createStrokedShape`、`ShapeRoi`、`Roi` 插值/圆角、`EllipseRoi`、`RandomAccessFile`、`ImageReader`、`Opener`、`RoiDecoder` 等全部残留断点，全库 `NotImplementedException` 彻底清零（`0` 处）并设全库自动化守卫。
+  - **8.2 图像与视频格式扩展**：移植 `GIF_Reader`、`GifWriter`、`FITS_Reader`、`FITS_Writer`、`PNM_Writer`、`URLOpener` 与 `Filter/AVI_Writer`；深化 `AVI_Reader`（AVI 1.0/2.0、`VirtualStack`、压缩帧）、`DICOM`（拆分 `DicomDictionary`，支持多帧与斜率截距）及 `GZIPInputStream`，打通 `Opener` 全格式路由与 `ImageReader` `GRAY64_FLOAT`/`RGB_PLANAR`。
+  - **8.1 选项对话框、热键、工具与信息面板**：移植 `AppearanceOptions`、`ArrowToolOptions`、`PointToolOptions`、`RectToolOptions`、`WandToolOptions`、`Startup`、`Memory`、`ProxySettings`、`Text` 并解注补全 `Hotkeys`；移植 `Benchmark`（插件/滤镜双入口）、`CommandLister`、`Commands`、`ControlPanel`、`NewPlugin`、`ScreenGrabber`、`AboutBox`、`BrowserLauncher`、`JavaProperties`、`ThreadLister`、`Info`、`Printer`，接入 `Edit > Options`、`Plugins > Shortcuts/Utilities` 与 `Help` 菜单链路。
 
 - **阶段七：技术债回填、可视化分析、3D/正交视图与批处理工具（7.1～7.3）**
   - **7.3 批处理与目录/工具基础**：移植 `WildcardMatch`、`ThreadUtil`、`DirectoryChooser`、`ListVirtualStack`、`BatchProcessor`（文件夹宏与虚拟栈模式）、`BatchConverter`、`BatchMeasure`、`NextImageOpener`、`RoiReader`、`XY_Reader`；补齐 `IJ.getDirectory`、`OpenDialog.lookupPathVariable`、`Recorder.recordPath`、`Analyzer.setMeasurement`/`displayResults()`、`ProgressBar.setBatchMode`、`GenericDialog.getNextText`，修复 `ImageStack`/`VirtualStack`/`PlotVirtualStack` 虚方法重写，并接入 `File > Open Next` 与 `Process > Batch` 4 项命令。

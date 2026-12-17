@@ -1,23 +1,23 @@
-﻿#region << 版 本 注 释 >>
+#region << ? ? ? ? >>
 /*----------------------------------------------------------------
- * 版权所有 (c) 2022 北京超维景生物科技有限公司 保留所有权利。
- * CLR版本：4.0.30319.42000
- * 文件名：Kernel
+ * ???? (c) 2022 ????????????? ???????
+ * CLR??:4.0.30319.42000
+ * ???:Kernel
  * 
- * 创建者：huangyang
- * 电子邮箱：huangyang@tvscope.cn
- * 创建时间：2023/2/10 12:06:28
- * 版本：V1.0.0
- * 描述：
+ * ???:huangyang
+ * ????:huangyang@tvscope.cn
+ * ????:2023/2/10 12:06:28
+ * ??:V1.0.0
+ * ??:
  *
  * ----------------------------------------------------------------
- * 修改人：
- * 时间：
- * 修改说明：
+ * ???:
+ * ??:
+ * ????:
  *
- * 版本：V1.0.1
+ * ??:V1.0.1
  *----------------------------------------------------------------*/
-#endregion << 版 本 注 释 >>
+#endregion << ? ? ? ? >>
 
 using System;
 using System.Collections;
@@ -376,7 +376,7 @@ namespace ImageK.Gui
         */
 
         /* Returns the Roi that results from XORing all the ROIs
-         * in this overlay that have an index in the array ‘indexes’.
+         * in this overlay that have an index in the array 'indexes'.
         */
         public Roi xor(int[] indexes)
         {
@@ -585,6 +585,18 @@ namespace ImageK.Gui
         public bool scalableLabels()
         {
             return _scalableLabels;
+        }
+        public static Overlay createStackOverlay(Roi[] rois)
+        {
+            Overlay overlay = new Overlay();
+            for (int i = 0; i < rois.Length; i++)
+            {
+                Roi roi = (Roi)rois[i].clone();
+                roi.setLocation(0, 0);
+                roi.setPosition(i + 1);
+                overlay.add(roi);
+            }
+            return overlay;
         }
 
 

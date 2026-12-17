@@ -1,12 +1,16 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Text;
 using ImageK.Gui;
+using ImageK.IO;
+using ImageK.Java;
 using ImageK.Measure;
 using ImageK.Plugin;
 using ImageK.Plugin.Filter;
@@ -22,6 +26,9 @@ namespace ImageK.Macros
         private static readonly Dictionary<string, ResultsTable> tables = new(StringComparer.Ordinal);
         private static string defaultFileDir = "";
         private static string currentDialogTitle = "Dialog";
+        private GeneralPath? overlayPath;
+        private bool overlayDrawLabels;
+        private bool nonScalableText;
 
         public static bool isStringFunction(string name, int type)
         {
@@ -146,20 +153,55 @@ namespace ImageK.Macros
                 case "max": return Math.Max(a, b);
                 case "min": return Math.Min(a, b);
                 case "pow": return Math.Pow(a, b);
-                case "round": return Math.Round(a, MidpointRounding.AwayFromZero);
+                case "round": return Math.Floor(a + 0.5);
                 case "sin": return Math.Sin(a);
                 case "sqr": return a * a;
                 case "sqrt": return Math.Sqrt(a);
                 case "tan": return Math.Tan(a);
                 case "toRadians": return a * Math.PI / 180.0;
                 case "toDegrees": return a * 180.0 / Math.PI;
-                case "constrain": return Math.Clamp(a, b, c);
-                case "map": return c == b ? a : (args.Count >= 5 ? asNum(args[3]) + (a - b) * (asNum(args[4]) - asNum(args[3])) / (c - b) : a);
+                case "constrain": return Math.Min(Math.Max(a, b), c);
+                case "map":
+                    {
+                        // value, fromLow, fromHigh, toLow, toHigh
+                        double toLow = args.Count > 3 ? asNum(args[3]) : 0.0;
+                        double toHigh = args.Count > 4 ? asNum(args[4]) : 0.0;
+                        return (a - b) * (toHigh - toLow) / (c - b) + toLow;
+                    }
+                case "erf": return IJMath.erf(a);
                 default:
-                    // shortcut: uncommon Math.* functions unsupported; add case if macro uses them
-                    interp.error("Unsupported Math." + name + " function");
+                    interp.error("Unrecognized Math." + name + " function");
                     return double.NaN;
             }
+        }
+
+        private bool isStringArg()
+        {
+            int nextToken = pgm.code[interp.pc + 1];
+            int tok = nextToken & TOK_MASK;
+            if (tok == STRING_CONSTANT || tok == STRING_FUNCTION) return true;
+            if (tok == VARIABLE_FUNCTION && interp.isString(interp.pc + 1)) return true;
+            if (tok != WORD) return false;
+            Variable? v = interp.lookupVariable(nextToken >> TOK_SHIFT);
+            if (v == null) return false;
+            int type = v.getType();
+            if (type != Variable.ARRAY)
+                return type == Variable.STRING;
+            Variable[]? array = v.getArray();
+            if (array == null || array.Length == 0 || interp.nextNextToken() == '.') return false;
+            return array[0].getType() == Variable.STRING;
+        }
+
+        private bool isArrayArg()
+        {
+            int nextToken = pgm.code[interp.pc + 1];
+            int tok = nextToken & TOK_MASK;
+            if (tok == ARRAY_FUNCTION) return true;
+            if (tok != WORD) return false;
+            Variable? v = interp.lookupVariable(nextToken >> TOK_SHIFT);
+            if (v == null) return false;
+            int nextNextToken = interp.nextNextToken();
+            return v.getType() == Variable.ARRAY && nextNextToken != '[';
         }
 
         private Variable[] doArray()
@@ -167,6 +209,7 @@ namespace ImageK.Macros
             string name = readMethodName();
             switch (name)
             {
+                case "sequence":
                 case "getSequence":
                     {
                         int n = (int)getArg();
@@ -180,6 +223,7 @@ namespace ImageK.Macros
                         interp.getRightParen();
                         return src.Select(v => v.clone()).ToArray();
                     }
+                case "invert":
                 case "reverse":
                     {
                         interp.getLeftParen();
@@ -215,8 +259,19 @@ namespace ImageK.Macros
                         {
                             while (true)
                             {
-                                Variable[] a = getArray();
-                                foreach (var item in a) list.Add(item.clone());
+                                if (isArrayArg())
+                                {
+                                    Variable[] a = getArray();
+                                    foreach (var item in a) list.Add(item.clone());
+                                }
+                                else if (isStringArg())
+                                {
+                                    list.Add(new Variable(getString()));
+                                }
+                                else
+                                {
+                                    list.Add(new Variable(interp.getExpression()));
+                                }
                                 if (interp.nextToken() == ',') interp.getComma();
                                 else break;
                             }
@@ -263,21 +318,204 @@ namespace ImageK.Macros
                     {
                         Variable[] src = getFirstArrayRaw();
                         int idx = (int)getLastArg();
+                        checkIndex(idx, 0, src.Length - 1);
                         return src.Where((_, i) => i != idx).Select(x => x.clone()).ToArray();
                     }
+                case "delete":
                 case "deleteValue":
                     {
                         Variable[] src = getFirstArrayRaw();
                         interp.getComma();
-                        if (interp.isString(interp.pc + 1) || interp.nextToken() == STRING_CONSTANT)
-                        {
-                            string s = getString();
-                            interp.getRightParen();
-                            return src.Where(x => x.getString() != s).Select(x => x.clone()).ToArray();
-                        }
-                        double d = interp.getExpression();
+                        string? stringValue = null;
+                        double numValue = double.MaxValue;
+                        if (isStringArg())
+                            stringValue = getString();
+                        else
+                            numValue = interp.getExpression();
                         interp.getRightParen();
-                        return src.Where(x => x.getValue() != d).Select(x => x.clone()).ToArray();
+                        var res = new List<Variable>(src.Length);
+                        foreach (var item in src)
+                        {
+                            bool remove = false;
+                            int type = item.getType();
+                            if (stringValue != null)
+                            {
+                                if (type == Variable.STRING)
+                                    remove = string.Equals(stringValue, item.getString(), StringComparison.Ordinal);
+                            }
+                            else if (type == Variable.VALUE)
+                            {
+                                double val = item.getValue();
+                                remove = val == numValue || (double.IsNaN(val) && double.IsNaN(numValue));
+                            }
+                            if (!remove)
+                                res.Add(item.clone());
+                        }
+                        return res.ToArray();
+                    }
+                case "filter":
+                    {
+                        var list = new List<Variable>();
+                        interp.getLeftParen();
+                        Variable[] a1 = getArray();
+                        string filter = getLastString();
+                        bool isRegex = filter.StartsWith("(", StringComparison.Ordinal) && filter.EndsWith(")", StringComparison.Ordinal);
+                        for (int i = 0; i < a1.Length; i++)
+                        {
+                            string? str = a1[i].getString();
+                            if (str != null)
+                            {
+                                bool contains = isRegex
+                                    ? FolderOpener.containsRegex(str, filter, false)
+                                    : str.Contains(filter, StringComparison.Ordinal);
+                                if (contains)
+                                    list.Add(a1[i].clone());
+                            }
+                        }
+                        return list.ToArray();
+                    }
+                case "findMaxima":
+                case "findMinima":
+                    {
+                        bool minima = name == "findMinima";
+                        int edgeMode = 0;
+                        interp.getLeftParen();
+                        double[] d = getNumericArray();
+                        double tolerance = getNextArg();
+                        if (interp.nextToken() == ',')
+                        {
+                            interp.getComma();
+                            edgeMode = (int)interp.getExpression();
+                        }
+                        interp.getRightParen();
+                        int[] maxima = minima
+                            ? MaximumFinder.findMinima(d, tolerance, edgeMode)
+                            : MaximumFinder.findMaxima(d, tolerance, edgeMode);
+                        var res = new Variable[maxima.Length];
+                        for (int i = 0; i < maxima.Length; i++)
+                            res[i] = new Variable(maxima[i]);
+                        return res;
+                    }
+                case "fourier":
+                    {
+                        interp.getLeftParen();
+                        double[] a = getNumericArray();
+                        int windowType = FHT.NO_WINDOW;
+                        if (interp.nextToken() == ',')
+                        {
+                            interp.getComma();
+                            string windowS = getString().ToLowerInvariant();
+                            if (windowS == "hamming")
+                                windowType = FHT.HAMMING;
+                            else if (windowS.StartsWith("hann", StringComparison.Ordinal))
+                                windowType = FHT.HANN;
+                            else if (windowS.StartsWith("flat", StringComparison.Ordinal))
+                                windowType = FHT.FLATTOP;
+                            else if (!windowS.StartsWith("no", StringComparison.Ordinal))
+                                interp.error("Invalid Fourier window '" + windowS + "'");
+                        }
+                        interp.getRightParen();
+                        float[] data = new float[a.Length];
+                        for (int i = 0; i < a.Length; i++) data[i] = (float)a[i];
+                        float[] result = new FHT().fourier1D(data, windowType);
+                        var res = new Variable[result.Length];
+                        for (int i = 0; i < result.Length; i++) res[i] = new Variable(result[i]);
+                        return res;
+                    }
+                case "getVertexAngles":
+                    {
+                        interp.getLeftParen();
+                        double[] x = getNumericArray();
+                        interp.getComma();
+                        double[] y = getNumericArray();
+                        interp.getComma();
+                        int arm = (int)interp.getExpression();
+                        interp.getRightParen();
+                        int len = x.Length;
+                        if (y.Length != len)
+                            interp.error("Same size expected");
+                        var res = new Variable[len];
+                        if (len == 0) return res;
+                        for (int mid = 0; mid < len; mid++)
+                        {
+                            int left = (mid + 10 * len - arm) % len;
+                            int right = (mid + arm) % len;
+                            double dotprod = (x[right] - x[mid]) * (x[left] - x[mid]) + (y[right] - y[mid]) * (y[left] - y[mid]);
+                            double crossprod = (x[right] - x[mid]) * (y[left] - y[mid]) - (y[right] - y[mid]) * (x[left] - x[mid]);
+                            double phi = 180.0 - 180.0 / Math.PI * Math.Atan2(crossprod, dotprod);
+                            while (phi >= 180.0) phi -= 360.0;
+                            res[mid] = new Variable(phi);
+                        }
+                        return res;
+                    }
+                case "show":
+                    {
+                        int maxLength = 0;
+                        string title = "Arrays";
+                        var arrays = new List<Variable[]>();
+                        var names = new List<string>();
+                        interp.getLeftParen();
+                        do
+                        {
+                            if (isStringArg() && !isArrayArg())
+                                title = getString();
+                            else
+                            {
+                                int symbolTableAddress = pgm.code[interp.pc + 1] >> TOK_SHIFT;
+                                names.Add(pgm.table[symbolTableAddress].str ?? "Value");
+                                Variable[] a = getArray();
+                                arrays.Add(a);
+                                if (a.Length > maxLength) maxLength = a.Length;
+                            }
+                            interp.getToken();
+                        } while (interp.token == ',');
+                        if (interp.token != ')')
+                            interp.error("')' expected");
+                        int n = arrays.Count;
+                        if (n == 1)
+                        {
+                            if (title == "Arrays")
+                                title = names[0];
+                            names[0] = "Value";
+                        }
+                        var rt = new ResultsTable();
+                        int openParenIndex = title.IndexOf('(');
+                        bool showRowNumbers = false;
+                        if (openParenIndex >= 0)
+                        {
+                            string options = title.Substring(openParenIndex);
+                            title = title.Substring(0, openParenIndex).Trim();
+                            showRowNumbers = options.Contains("row", StringComparison.Ordinal) || options.Contains('1');
+                            if (!showRowNumbers && options.Contains("index", StringComparison.Ordinal))
+                            {
+                                for (int i = 0; i < maxLength; i++)
+                                    rt.setValue("Index", i, i.ToString(CultureInfo.InvariantCulture));
+                            }
+                        }
+                        if (showRowNumbers)
+                            rt.showRowNumbers(true);
+                        for (int arrIdx = 0; arrIdx < n; arrIdx++)
+                        {
+                            Variable[] a = arrays[arrIdx];
+                            string heading = names[arrIdx];
+                            for (int i = 0; i < maxLength; i++)
+                            {
+                                if (i >= a.Length)
+                                {
+                                    rt.setValue(heading, i, "");
+                                    continue;
+                                }
+                                string? s = a[i].getString();
+                                if (s != null)
+                                    rt.setValue(heading, i, s);
+                                else
+                                    rt.setValue(heading, i, a[i].getValue());
+                            }
+                        }
+                        tables[title] = rt;
+                        currentTable = rt;
+                        rt.show(title);
+                        return Array.Empty<Variable>();
                     }
                 case "getStatistics":
                     {
@@ -307,7 +545,14 @@ namespace ImageK.Macros
                     }
                 case "print":
                     {
-                        Variable[] arr = getFirstArrayRaw();
+                        string? prefix = null;
+                        interp.getLeftParen();
+                        if (!isArrayArg() && isStringArg())
+                        {
+                            prefix = getString();
+                            interp.getComma();
+                        }
+                        Variable[] arr = getArray();
                         interp.getRightParen();
                         var sb = new StringBuilder();
                         for (int i = 0; i < arr.Length; i++)
@@ -315,7 +560,9 @@ namespace ImageK.Macros
                             if (i > 0) sb.Append(", ");
                             sb.Append(arr[i].getString() ?? arr[i].ToString());
                         }
-                        interp.log(sb.ToString());
+                        string text = sb.ToString();
+                        if (prefix != null) text = prefix + " " + text;
+                        interp.log(text);
                         return arr;
                     }
                 case "rankPositions":
@@ -374,8 +621,7 @@ namespace ImageK.Macros
                         return arr;
                     }
                 default:
-                    // shortcut: remaining Array.* helpers can be added here when needed
-                    interp.error("Unsupported Array." + name + " function");
+                    interp.error("Unrecognized Array." + name + " function");
                     return Array.Empty<Variable>();
             }
 
@@ -486,8 +732,128 @@ namespace ImageK.Macros
             if (name == "directory")
             {
                 interp.getParens();
-                return defaultFileDir;
+                string? lastDir = OpenDialog.getLastDirectory();
+                return !string.IsNullOrEmpty(lastDir) ? lastDir : defaultFileDir;
             }
+            if (name == "name")
+            {
+                interp.getParens();
+                return OpenDialog.getLastName() ?? "";
+            }
+            if (name == "nameWithoutExtension")
+            {
+                interp.getParens();
+                string lastName = OpenDialog.getLastName() ?? "";
+                int dot = lastName.LastIndexOf('.');
+                if (dot >= 0 && (lastName.Length - dot) <= 5)
+                    lastName = lastName.Substring(0, dot);
+                return lastName;
+            }
+            if (name.StartsWith("getDefaultDir", StringComparison.Ordinal))
+            {
+                interp.getParens();
+                string dir = OpenDialog.getDefaultDirectory();
+                return !string.IsNullOrEmpty(dir) ? dir : defaultFileDir;
+            }
+            if (name == "open")
+            {
+                if (writer != null)
+                {
+                    interp.error("Currently, only one file can be open at a time");
+                    return "";
+                }
+                string path = getFirstString();
+                string? defaultName = null;
+                if (interp.nextToken() == ')')
+                    interp.getRightParen();
+                else
+                    defaultName = getLastString();
+                if (string.IsNullOrEmpty(path) || defaultName != null)
+                {
+                    string title = defaultName != null ? path : "openFile";
+                    defaultName ??= "log.txt";
+                    var sd = new SaveDialog(title, defaultName, ".txt");
+                    string? fName = sd.getFileName();
+                    if (fName == null) return "";
+                    path = sd.getDirectory() + fName;
+                }
+                try
+                {
+                    string? dir = Path.GetDirectoryName(path);
+                    if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                    writer = new StreamWriter(new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.Read), Encoding.UTF8);
+                }
+                catch (Exception e)
+                {
+                    interp.error("File open error \n\"" + e.Message + "\"\n");
+                    return "";
+                }
+                return "~0~";
+            }
+            if (name == "close")
+            {
+                string f = getStringArg();
+                if (f != "~0~")
+                    interp.error("Invalid file variable");
+                if (writer != null)
+                {
+                    writer.Dispose();
+                    writer = null;
+                }
+                return "";
+            }
+            if (name == "openSequence")
+            {
+                string path = getFirstString();
+                string options = interp.nextToken() == ',' ? getNextString() : "";
+                interp.getRightParen();
+                ImagePlus? imp = FolderOpener.open(path, options);
+                imp?.Show();
+                return "";
+            }
+            if (name == "openUrlAsString")
+                return IJ.openUrlAsString(getStringArg());
+            if (name == "openDialog")
+            {
+                string title = getStringArg();
+                var od = new OpenDialog(title, null);
+                string? fName = od.getFileName();
+                return fName == null ? "" : od.getDirectory() + fName;
+            }
+            if (name == "openAsRawString")
+            {
+                int max = 5000;
+                string path = getFirstString();
+                bool specifiedMax = false;
+                if (interp.nextToken() == ',')
+                {
+                    max = (int)getNextArg();
+                    specifiedMax = true;
+                }
+                interp.getRightParen();
+                if (string.IsNullOrEmpty(path))
+                {
+                    var od = new OpenDialog("Open As String", "");
+                    string? fn = od.getFileName();
+                    if (fn == null) return "";
+                    path = od.getDirectory() + fn;
+                }
+                if (!File.Exists(path))
+                {
+                    interp.error("File not found");
+                    return "";
+                }
+                long fileLen = new System.IO.FileInfo(path).Length;
+                if (max > fileLen || (path.EndsWith(".txt", StringComparison.OrdinalIgnoreCase) && !specifiedMax))
+                    max = (int)fileLen;
+                byte[] buf = new byte[Math.Max(0, max)];
+                using var fs = File.OpenRead(path);
+                int read = fs.Read(buf, 0, buf.Length);
+                char[] chars = new char[read];
+                for (int i = 0; i < read; i++) chars[i] = (char)(buf[i] & 0xff);
+                return new string(chars);
+            }
+
             var args = readDotArgs();
             string p1 = args.Count > 0 ? asStr(args[0]) : "";
             string p2 = args.Count > 1 ? asStr(args[1]) : "";
@@ -495,44 +861,72 @@ namespace ImageK.Macros
             {
                 case "exists": return (File.Exists(p1) || Directory.Exists(p1)) ? "1" : "0";
                 case "isDirectory": return Directory.Exists(p1) ? "1" : "0";
+                case "isFile": return File.Exists(p1) ? "1" : "0";
                 case "length":
                 case "getLength":
-                    return File.Exists(p1) ? new FileInfo(p1).Length.ToString(CultureInfo.InvariantCulture) : "0";
+                    return File.Exists(p1) ? new System.IO.FileInfo(p1).Length.ToString(CultureInfo.InvariantCulture) : "0";
                 case "getName": return Path.GetFileName(p1);
                 case "getNameWithoutExtension": return Path.GetFileNameWithoutExtension(p1);
+                case "getAbsolutePath": return Path.GetFullPath(p1);
                 case "getParent": return Path.GetDirectoryName(p1.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)) ?? "";
                 case "getDirectory":
                     string d = Path.GetDirectoryName(p1) ?? "";
-                    return string.IsNullOrEmpty(d) ? "" : d + Path.DirectorySeparatorChar;
+                    return string.IsNullOrEmpty(d) ? "" : d.Replace('\\', '/') + "/";
+                case "mkdir":
                 case "makeDirectory":
                     Directory.CreateDirectory(p1);
                     return "1";
+                case "lastModified":
+                    {
+                        if (!File.Exists(p1) && !Directory.Exists(p1)) return "0";
+                        DateTimeOffset dto = File.Exists(p1) ? File.GetLastWriteTimeUtc(p1) : Directory.GetLastWriteTimeUtc(p1);
+                        return dto.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture);
+                    }
+                case "dateLastModified":
+                    {
+                        if (!File.Exists(p1) && !Directory.Exists(p1)) return "";
+                        DateTime dt = File.Exists(p1) ? File.GetLastWriteTime(p1) : Directory.GetLastWriteTime(p1);
+                        return dt.ToString("ddd MMM dd HH:mm:ss zzz yyyy", CultureInfo.InvariantCulture);
+                    }
                 case "delete":
                     if (File.Exists(p1)) { File.Delete(p1); return "1"; }
                     if (Directory.Exists(p1)) { Directory.Delete(p1, true); return "1"; }
                     return "0";
                 case "rename":
+                    if (p1 is "0" or "NaN" || p2 is "0" or "NaN") { interp.error("Invalid path"); return "0"; }
                     if (File.Exists(p1)) { File.Move(p1, p2, true); return "1"; }
                     if (Directory.Exists(p1)) { Directory.Move(p1, p2); return "1"; }
                     return "0";
                 case "copy":
-                    File.Copy(p1, p2, true);
-                    return "1";
+                    {
+                        string err = Tools.copyFile(p1, p2);
+                        if (!string.IsNullOrEmpty(err)) interp.error(err);
+                        return "";
+                    }
                 case "openAsString":
-                case "openAsRawString":
-                    return IJ.openAsString(p1) ?? "";
+                    {
+                        string? s = IJ.openAsString(p1);
+                        if (s != null && s.StartsWith("Error: ", StringComparison.Ordinal))
+                            interp.error(s);
+                        return s ?? "";
+                    }
                 case "saveString":
                     IJ.saveString(p1, p2);
                     return "";
                 case "append":
-                    File.AppendAllText(p2, p1 + Environment.NewLine);
-                    return "";
-                case "setDefaultDir":
-                    defaultFileDir = p1;
-                    return defaultFileDir;
+                    {
+                        string? err = IJ.append(p1, p2);
+                        if (err != null) interp.error(err);
+                        return "";
+                    }
                 default:
-                    // shortcut: uncommon File.* methods unsupported until requested
-                    interp.error("Unsupported File." + name + " function");
+                    if (name.StartsWith("setDefaultDir", StringComparison.Ordinal))
+                    {
+                        defaultFileDir = p1;
+                        OpenDialog.setDefaultDirectory(p1);
+                        return "";
+                    }
+                    interp.error("Unrecognized File." + name + " function");
                     return "";
             }
         }
@@ -796,29 +1190,100 @@ namespace ImageK.Macros
         private Variable doRoiManager()
         {
             string name = readMethodName();
-            var args = readDotArgs();
-            RoiManager rm = roiManager ?? RoiManager.getInstance2() ?? new RoiManager(true);
+            if (name == "associateROIsWithSlices")
+            {
+                Prefs.showAllSliceOnly = getBooleanArg();
+                return new Variable(double.NaN);
+            }
+            if (name == "restoreCentered")
+            {
+                RoiManager.restoreCentered(getBooleanArg());
+                return new Variable(double.NaN);
+            }
+            if (name == "useNamesAsLabels")
+            {
+                Prefs.useNamesAsLabels = getBooleanArg();
+                return new Variable(double.NaN);
+            }
+            roiManager ??= RoiManager.getInstance2() ?? new RoiManager(true);
+            RoiManager rm = roiManager;
             switch (name)
             {
-                case "size": return new Variable(rm.getCount());
-                case "selected": return new Variable(rm.getSelectedIndexes()?.Length ?? 0);
-                case "getName":
-                    {
-                        int idx = (int)asNum(args[0]);
-                        var rois = rm.getRoisAsArray();
-                        return new Variable(idx >= 0 && idx < rois.Length ? (rois[idx].getName() ?? "") : "");
-                    }
+                case "size":
+                    interp.getParens();
+                    return new Variable(rm.getCount());
+                case "selected":
+                    interp.getParens();
+                    return new Variable(rm.selected());
                 case "select":
+                    rm.select((int)getArg());
+                    return new Variable(double.NaN);
+                case "selectByName":
+                    rm.select(rm.getIndex(getStringArg()));
+                    return new Variable(double.NaN);
+                case "setGroup":
                     {
-                        int idx = (int)asNum(args[0]);
-                        var rois = rm.getRoisAsArray();
-                        if (idx >= 0 && idx < rois.Length)
-                            WindowManager.getCurrentImage()?.setRoi(rois[idx]);
-                        return new Variable(1);
+                        int group = (int)getArg();
+                        if (group < 0 || group > 255)
+                            interp.error("Group out of range");
+                        rm.setGroup(group);
+                        return new Variable(double.NaN);
                     }
+                case "selectGroup":
+                    rm.selectGroup((int)getArg());
+                    return new Variable(double.NaN);
+                case "selectPosition":
+                    rm.selectPosition((int)getFirstArg(), (int)getNextArg(), (int)getLastArg());
+                    return new Variable(double.NaN);
+                case "getName":
+                    return new Variable(rm.getName((int)getArg()) ?? "");
+                case "getIndex":
+                    return new Variable(rm.getIndex(getStringArg()));
+                case "setPosition":
+                    {
+                        int channel = (int)getFirstArg();
+                        if (interp.nextToken() == ')')
+                        {
+                            interp.getRightParen();
+                            rm.setPosition(channel);
+                        }
+                        else
+                        {
+                            int slice = (int)getNextArg();
+                            int frame = (int)getLastArg();
+                            rm.setPosition(channel, slice, frame);
+                        }
+                        return new Variable(double.NaN);
+                    }
+                case "multiCrop":
+                    rm.multiCrop(getFirstString(), getLastString());
+                    return new Variable(double.NaN);
+                case "scale":
+                    rm.scale(getFirstArg(), getNextArg(), getLastArg() == 1);
+                    return new Variable(double.NaN);
+                case "rotate":
+                    {
+                        double angle = getFirstArg();
+                        if (interp.nextToken() == ')')
+                        {
+                            interp.getRightParen();
+                            rm.rotate(angle);
+                        }
+                        else
+                        {
+                            rm.rotate(angle, getNextArg(), getLastArg());
+                        }
+                        return new Variable(double.NaN);
+                    }
+                case "translate":
+                    rm.translate(getFirstArg(), getLastArg());
+                    return new Variable(double.NaN);
+                case "delete":
+                    rm.delete((int)getArg());
+                    return new Variable(double.NaN);
                 default:
-                    // shortcut: additional RoiManager.* commands delegate via runCommand where available
-                    return new Variable(rm.runCommand(name) ? 1.0 : 0.0);
+                    interp.error("Unrecognized RoiManager function: " + name);
+                    return new Variable(double.NaN);
             }
         }
 
@@ -827,7 +1292,8 @@ namespace ImageK.Macros
             string cmd = getFirstString().ToLowerInvariant();
             string? arg1 = interp.nextToken() == ',' ? getNextString() : null;
             interp.getRightParen();
-            RoiManager rm = roiManager ?? RoiManager.getInstance2() ?? new RoiManager(true);
+            roiManager ??= RoiManager.getInstance2() ?? new RoiManager(true);
+            RoiManager rm = roiManager;
             if (cmd == "count") return rm.getCount();
             if (cmd == "index")
             {
@@ -867,32 +1333,451 @@ namespace ImageK.Macros
             }
         }
 
+        private Color readMacroColor()
+        {
+            if (isStringArg())
+                return Colors.decode(getString(), Color.Black);
+            int rgb = (int)interp.getExpression();
+            return Color.FromArgb(255, (rgb >> 16) & 0xff, (rgb >> 8) & 0xff, rgb & 0xff);
+        }
+
         private double doOverlay()
         {
             string name = readMethodName();
-            var args = readDotArgs();
             ImagePlus imp = getImage();
-            Overlay ov = imp.getOverlay() ?? new Overlay();
             switch (name)
             {
-                case "size": return imp.getOverlay()?.size() ?? 0;
-                case "clear": imp.setOverlay((Overlay?)null); return 1.0;
-                case "addSelection":
-                    if (imp.getRoi() != null)
+                case "lineTo":
                     {
-                        ov.add((Roi)imp.getRoi().clone());
-                        imp.setOverlay(ov);
+                        if (overlayPath == null)
+                        {
+                            overlayPath = new GeneralPath();
+                            overlayPath.moveTo(0, 0);
+                        }
+                        interp.getLeftParen();
+                        float x = (float)interp.getExpression();
+                        interp.getComma();
+                        float y = (float)interp.getExpression();
+                        interp.getRightParen();
+                        overlayPath.lineTo(x, y);
+                        return double.NaN;
                     }
-                    return 1.0;
-                case "removeSelection":
-                    if (args.Count > 0) ov.remove((int)asNum(args[0]));
-                    return 1.0;
-                case "show": imp.setHideOverlay(false); return 1.0;
-                case "hide": imp.setHideOverlay(true); return 1.0;
-                default:
-                    // shortcut: drawing subcommands on Overlay.* can be added incrementally
-                    return 0.0;
+                case "moveTo":
+                    {
+                        overlayPath ??= new GeneralPath();
+                        interp.getLeftParen();
+                        float x = (float)interp.getExpression();
+                        interp.getComma();
+                        float y = (float)interp.getExpression();
+                        interp.getRightParen();
+                        overlayPath.moveTo(x, y);
+                        return double.NaN;
+                    }
+                case "drawLine":
+                    {
+                        overlayPath ??= new GeneralPath();
+                        interp.getLeftParen();
+                        float x1 = (float)interp.getExpression();
+                        interp.getComma();
+                        float y1 = (float)interp.getExpression();
+                        interp.getComma();
+                        float x2 = (float)interp.getExpression();
+                        interp.getComma();
+                        float y2 = (float)interp.getExpression();
+                        interp.getRightParen();
+                        overlayPath.moveTo(x1, y1);
+                        overlayPath.lineTo(x2, y2);
+                        return double.NaN;
+                    }
+                case "drawRect":
+                case "drawEllipse":
+                    {
+                        addDrawingToOverlay(imp);
+                        float x = (float)Math.Round(getFirstArg(), MidpointRounding.AwayFromZero);
+                        float y = (float)Math.Round(getNextArg(), MidpointRounding.AwayFromZero);
+                        float w = (float)Math.Round(getNextArg(), MidpointRounding.AwayFromZero);
+                        float h = (float)Math.Round(getLastArg(), MidpointRounding.AwayFromZero);
+                        Shape shape = name == "drawEllipse" ? new Ellipse2D.Double(x, y, w, h) : new Rectangle2D.Double(x, y, w, h);
+                        addRoiToOverlay(imp, new ShapeRoi(shape));
+                        return double.NaN;
+                    }
+                case "drawString":
+                    {
+                        addDrawingToOverlay(imp);
+                        string text = getFirstString();
+                        int x = (int)getNextArg();
+                        int y = (int)getNextArg();
+                        double angle = interp.nextToken() == ',' ? getLastArg() : 0.0;
+                        if (interp.token != ')') interp.getRightParen();
+                        Font? f = this.font ?? imp.getProcessor().getFont();
+                        var roi = new TextRoi(text, x, y, f);
+                        if (this.font != null && !antialiasedText)
+                            roi.setAntiAlias(false);
+                        roi.setAngle(angle);
+                        roi.setJustification(justification);
+                        if (nonScalableText)
+                            roi.setNonScalable(true);
+                        addRoiToOverlay(imp, roi);
+                        return double.NaN;
+                    }
+                case "add":
+                    interp.getParens();
+                    addDrawingToOverlay(imp);
+                    return double.NaN;
+                case "show":
+                    interp.getParens();
+                    addDrawingToOverlay(imp);
+                    if (offscreenOverlay != null)
+                    {
+                        imp.setOverlay(offscreenOverlay);
+                        offscreenOverlay = null;
+                    }
+                    else
+                    {
+                        imp.setHideOverlay(false);
+                    }
+                    return double.NaN;
+                case "hide":
+                    interp.getParens();
+                    imp.setHideOverlay(true);
+                    return double.NaN;
+                case "selectable":
+                    {
+                        bool selectable = getBooleanArg();
+                        imp.getOverlay()?.selectable(selectable);
+                        return double.NaN;
+                    }
+                case "remove":
+                    interp.getParens();
+                    imp.setOverlay((Overlay?)null);
+                    offscreenOverlay = null;
+                    return double.NaN;
+                case "clear":
+                    interp.getParens();
+                    offscreenOverlay = null;
+                    imp.getOverlay()?.clear();
+                    return double.NaN;
+                case "paste":
+                    interp.getParens();
+                    if (overlayClipboard == null)
+                        interp.error("Overlay clipboard empty");
+                    imp.setOverlay(overlayClipboard?.duplicate());
+                    return double.NaN;
+                case "pasteAndMerge":
+                    // No separate merge API on Overlay in current core; replace overlay when present
+                    if (interp.nextToken() == '(') interp.getParens();
+                    if (overlayClipboard != null) imp.setOverlay(overlayClipboard.duplicate());
+                    return double.NaN;
+                case "drawLabels":
+                    {
+                        overlayDrawLabels = getBooleanArg();
+                        Overlay? ov = imp.getOverlay();
+                        if (ov != null) { ov.drawLabels(overlayDrawLabels); imp.draw(); }
+                        return double.NaN;
+                    }
+                case "useNamesAsLabels":
+                    {
+                        bool useNames = getBooleanArg();
+                        Overlay? ov = imp.getOverlay();
+                        if (ov != null) { ov.drawNames(useNames); imp.draw(); }
+                        return double.NaN;
+                    }
             }
+
+            Overlay? overlay = imp.getOverlay();
+            int size = overlay != null ? overlay.size() : 0;
+            switch (name)
+            {
+                case "size" when overlay == null:
+                    interp.getParens();
+                    return 0.0;
+                case "hidden":
+                    if (interp.nextToken() == '(') interp.getParens();
+                    return overlay != null && imp.getHideOverlay() ? 1.0 : 0.0;
+                case "addSelection":
+                case "addRoi":
+                    {
+                        string? strokeColor = null;
+                        double strokeWidth = double.NaN;
+                        string? fillColor = null;
+                        if (interp.nextToken() == '(')
+                        {
+                            interp.getLeftParen();
+                            if (isStringArg())
+                            {
+                                strokeColor = getString();
+                                if (interp.nextToken() == ',')
+                                {
+                                    interp.getComma();
+                                    strokeWidth = interp.getExpression();
+                                    if (interp.nextToken() == ',')
+                                    {
+                                        interp.getComma();
+                                        fillColor = getString();
+                                    }
+                                }
+                            }
+                            interp.getRightParen();
+                        }
+                        Roi? roi = imp.getRoi();
+                        if (roi == null)
+                        {
+                            interp.error("No selection");
+                            return double.NaN;
+                        }
+                        if (offscreenOverlay != null)
+                        {
+                            imp.setOverlay(offscreenOverlay);
+                            offscreenOverlay = null;
+                            overlay = imp.getOverlay();
+                        }
+                        overlay ??= new Overlay();
+                        if (!string.IsNullOrEmpty(strokeColor))
+                        {
+                            roi.setFillColor(Color.Empty);
+                            roi.setStrokeColor(Colors.decode(strokeColor, Color.Black));
+                        }
+                        if (!double.IsNaN(strokeWidth))
+                            roi.setStrokeWidth(strokeWidth);
+                        if (!string.IsNullOrEmpty(fillColor))
+                            roi.setFillColor(Colors.decode(fillColor, Color.Black));
+                        overlay.add(roi);
+                        imp.setOverlay(overlay);
+                        return double.NaN;
+                    }
+                case "setPosition":
+                    {
+                        addDrawingToOverlay(imp);
+                        int c = 0, z = 0, t = 0, nargs = 1;
+                        int n = (int)getFirstArg();
+                        if (interp.nextToken() == ',')
+                        {
+                            nargs = 3;
+                            c = n;
+                            z = (int)getNextArg();
+                            t = (int)getLastArg();
+                        }
+                        else
+                        {
+                            interp.getRightParen();
+                        }
+                        Overlay? ov = overlay ?? offscreenOverlay;
+                        if (ov == null) { interp.error("No overlay"); return double.NaN; }
+                        if (ov.size() == 0) return double.NaN;
+                        if (nargs == 1) ov.get(ov.size() - 1).setPosition(n);
+                        else ov.get(ov.size() - 1).setPosition(c, z, t);
+                        return double.NaN;
+                    }
+                case "setFillColor":
+                    {
+                        interp.getLeftParen();
+                        Color color = readMacroColor();
+                        interp.getRightParen();
+                        Overlay? ov = overlay ?? offscreenOverlay;
+                        if (ov == null) { interp.error("No overlay"); return double.NaN; }
+                        if (ov.size() > 0) ov.get(ov.size() - 1).setFillColor(color);
+                        return double.NaN;
+                    }
+                case "indexAt":
+                    {
+                        int x = (int)getFirstArg();
+                        int y = (int)getLastArg();
+                        return overlay != null ? overlay.indexAt(x, y) : -1;
+                    }
+                case "getType":
+                    {
+                        int index = (int)getArg();
+                        if (overlay == null || index == -1) return -1;
+                        checkIndex(index, 0, size - 1);
+                        return overlay.get(index).getType();
+                    }
+            }
+
+            if (overlay == null)
+            {
+                interp.error("No overlay");
+                return double.NaN;
+            }
+
+            switch (name)
+            {
+                case "size":
+                case "getSize":
+                    interp.getParens();
+                    return size;
+                case "copy":
+                    interp.getParens();
+                    overlayClipboard = imp.getOverlay()?.duplicate();
+                    return double.NaN;
+                case "update":
+                    {
+                        int index = (int)getArg();
+                        checkIndex(index, 0, size - 1);
+                        overlay.set(imp.getRoi(), index);
+                        return double.NaN;
+                    }
+                case "removeSelection":
+                case "removeRoi":
+                    {
+                        int index = (int)getArg();
+                        checkIndex(index, 0, size - 1);
+                        overlay.remove(index);
+                        imp.draw();
+                        return double.NaN;
+                    }
+                case "activateSelection":
+                case "activateSelectionAndWait":
+                case "activateRoi":
+                    {
+                        int index = (int)getArg();
+                        checkIndex(index, 0, size - 1);
+                        Roi roi = overlay.get(index);
+                        if (roi == null) return double.NaN;
+                        if (imp.getStackSize() > 1)
+                        {
+                            if (imp.isHyperStack() && roi.hasHyperStackPosition())
+                            {
+                                int c = roi.getCPosition();
+                                int z = roi.getZPosition();
+                                int t = roi.getTPosition();
+                                imp.setPosition(c > 0 ? c : imp.getChannel(), z > 0 ? z : imp.getSlice(), t > 0 ? t : imp.getFrame());
+                            }
+                            else if (roi.getPosition() > 0)
+                            {
+                                imp.setSlice(roi.getPosition());
+                            }
+                        }
+                        imp.setRoi(roi, !Interpreter.isBatchMode());
+                        return double.NaN;
+                    }
+                case "moveSelection":
+                    {
+                        int index = (int)getFirstArg();
+                        int x = (int)getNextArg();
+                        int y = (int)getLastArg();
+                        checkIndex(index, 0, size - 1);
+                        overlay.get(index).setLocation(x, y);
+                        imp.draw();
+                        return double.NaN;
+                    }
+                case "measure":
+                    {
+                        if (interp.nextToken() == '(') interp.getParens();
+                        ResultsTable rt = overlay.measure(imp);
+                        if (IJ.GetInstance() == null) Analyzer.setResultsTable(rt);
+                        else rt.show("Results");
+                        return double.NaN;
+                    }
+                case "fill":
+                    {
+                        interp.getLeftParen();
+                        Color fg = readMacroColor();
+                        Color? bg = null;
+                        if (interp.nextToken() != ')')
+                        {
+                            interp.getComma();
+                            bg = readMacroColor();
+                        }
+                        interp.getRightParen();
+                        overlay.fill(imp, fg, bg ?? Color.Empty);
+                        return double.NaN;
+                    }
+                case "flatten":
+                    if (interp.nextToken() == '(') interp.getParens();
+                    IJ.runPlugIn("ij.plugin.OverlayCommands", "flatten");
+                    return double.NaN;
+                case "setLabelFontSize":
+                    {
+                        int fontSize = (int)getFirstArg();
+                        string? options = interp.nextToken() != ')' ? getLastString() : null;
+                        if (options == null) interp.getRightParen();
+                        overlay.setLabelFontSize(fontSize, options);
+                        return double.NaN;
+                    }
+                case "setLabelColor":
+                    {
+                        interp.getLeftParen();
+                        Color color = readMacroColor();
+                        if (interp.nextToken() == ',')
+                        {
+                            interp.getComma();
+                            _ = readMacroColor();
+                            overlay.drawBackgrounds(true);
+                        }
+                        interp.getRightParen();
+                        overlay.setLabelColor(color);
+                        overlay.drawLabels(true);
+                        return double.NaN;
+                    }
+                case "setStrokeColor":
+                    {
+                        interp.getLeftParen();
+                        Color color = readMacroColor();
+                        interp.getRightParen();
+                        overlay.setStrokeColor(color);
+                        return double.NaN;
+                    }
+                case "setStrokeWidth":
+                    overlay.setStrokeWidth(getArg());
+                    return double.NaN;
+                case "removeRois":
+                    overlay.remove(getStringArg());
+                    return double.NaN;
+                case "getBounds":
+                    {
+                        int index = (int)getFirstArg();
+                        Variable xVar = getNextVariable();
+                        Variable yVar = getNextVariable();
+                        Variable wVar = getNextVariable();
+                        Variable hVar = getLastVariable();
+                        checkIndex(index, 0, size - 1);
+                        Roi roi = overlay.get(index);
+                        if (roi == null) return double.NaN;
+                        RectangleF r = roi.getFloatBounds();
+                        xVar.setValue(r.X);
+                        yVar.setValue(r.Y);
+                        wVar.setValue(r.Width);
+                        hVar.setValue(r.Height);
+                        return double.NaN;
+                    }
+                case "cropAndSave":
+                    imp.cropAndSave(overlay.toArray(), getFirstString(), getLastString());
+                    return double.NaN;
+                case "xor":
+                    {
+                        double[] arg = getFirstArray();
+                        interp.getRightParen();
+                        int[] indexes = new int[arg.Length];
+                        for (int i = 0; i < arg.Length; i++) indexes[i] = (int)arg[i];
+                        imp.setRoi(Roi.xor(overlay.toArray(indexes)));
+                        return double.NaN;
+                    }
+                default:
+                    interp.error("Unrecognized Overlay function name: " + name);
+                    return double.NaN;
+            }
+        }
+
+        private void addDrawingToOverlay(ImagePlus imp)
+        {
+            if (overlayPath == null) return;
+            Roi roi = new ShapeRoi(overlayPath);
+            overlayPath = null;
+            addRoiToOverlay(imp, roi);
+        }
+
+        private void addRoiToOverlay(ImagePlus imp, Roi roi)
+        {
+            Overlay? ov = imp.getOverlay();
+            if (ov == null)
+            {
+                offscreenOverlay ??= new Overlay();
+                ov = offscreenOverlay;
+            }
+            if (globalColor != Color.Empty)
+                roi.setStrokeColor(globalColor);
+            roi.setStrokeWidth(getProcessor().getLineWidth());
+            ov.add(roi);
         }
 
         private Variable doProperty()
@@ -956,16 +1841,92 @@ namespace ImageK.Macros
         private string doIJ()
         {
             string name = readMethodName();
-            var args = readDotArgs();
             switch (name)
             {
+                case "pad":
+                    {
+                        int intArg = 0;
+                        string? stringArg = null;
+                        interp.getLeftParen();
+                        if (isStringArg())
+                            stringArg = getString();
+                        else
+                            intArg = (int)interp.getExpression();
+                        int digits = (int)getLastArg();
+                        return stringArg != null ? IJ.pad(stringArg, digits) : IJ.pad(intArg, digits);
+                    }
+                case "deleteRows":
+                    {
+                        int row1 = (int)getFirstArg();
+                        int row2 = (int)getLastArg();
+                        IJ.deleteRows(row1, row2);
+                        return "";
+                    }
+                case "renameResults":
+                    {
+                        string arg1 = getFirstString();
+                        string? arg2 = null;
+                        if (interp.nextToken() == ')')
+                            interp.getRightParen();
+                        else
+                            arg2 = getLastString();
+                        if (resultsPending)
+                        {
+                            ResultsTable rt = Analyzer.getResultsTable();
+                            if (rt != null && rt.size() > 0)
+                                rt.show("Results");
+                            resultsPending = false;
+                        }
+                        if (arg2 != null) IJ.renameResults(arg1, arg2);
+                        else IJ.renameResults(arg1);
+                        return "";
+                    }
+                case "checksum":
+                    {
+                        string method = getFirstString().ToUpperInvariant();
+                        string src = getLastString();
+                        if (method.Contains("FILE", StringComparison.Ordinal) && method.Contains("MD5", StringComparison.Ordinal))
+                            return Tools.getHash("MD5", true, src);
+                        if (method.Contains("STRING", StringComparison.Ordinal) && method.Contains("MD5", StringComparison.Ordinal))
+                            return Tools.getHash("MD5", false, src);
+                        if (method.Contains("FILE", StringComparison.Ordinal) && method.Contains("SHA-256", StringComparison.Ordinal))
+                            return Tools.getHash("SHA-256", true, src);
+                        if (method.Contains("STRING", StringComparison.Ordinal) && method.Contains("SHA-256", StringComparison.Ordinal))
+                            return Tools.getHash("SHA-256", false, src);
+                        interp.error("must contain 'file' or 'string' and 'MD5' or 'SHA-256'");
+                        return "0";
+                    }
+                case "log":
+                    IJ.log(getStringArg());
+                    return "";
+                case "freeMemory":
+                    interp.getParens();
+                    return IJ.freeMemory();
+                case "currentMemory":
+                    interp.getParens();
+                    return IJ.currentMemory().ToString(CultureInfo.InvariantCulture);
+                case "maxMemory":
+                    interp.getParens();
+                    return IJ.maxMemory().ToString(CultureInfo.InvariantCulture);
+                case "getToolName":
+                    interp.getParens();
+                    return IJ.getToolName();
+                case "redirectErrorMessages":
+                    interp.getParens();
+                    IJ.redirectErrorMessages();
+                    return "";
+                case "getFullVersion":
+                    interp.getParens();
+                    return IJ.getFullVersion();
                 case "getDir":
-                case "getDirectory": return IJ.getDirectory(args.Count > 0 ? asStr(args[0]) : "") ?? "";
-                case "log": IJ.log(args.Count > 0 ? asStr(args[0]) : ""); return "";
-                case "getToolName": return ToolBar.getToolName();
-                case "currentMemory": return GC.GetTotalMemory(false).ToString(CultureInfo.InvariantCulture);
-                case "freeMemory": return "0";
-                default: return "";
+                case "getDirectory":
+                    {
+                        var args = readDotArgs();
+                        return IJ.getDirectory(args.Count > 0 ? asStr(args[0]) : "") ?? "";
+                    }
+                default:
+                    interp.error("Unrecognized IJ function name");
+                    return "";
             }
         }
 
@@ -996,29 +1957,426 @@ namespace ImageK.Macros
         private double doPlot()
         {
             string name = readMethodName();
-            var args = readDotArgs();
+            if (name == "create")
+            {
+                string title = getFirstString();
+                string xLabel = getNextString();
+                string yLabel = getNextString();
+                double[]? x = null, y = null;
+                if (interp.nextToken() != ')')
+                {
+                    x = getNextArray();
+                    if (interp.nextToken() == ')')
+                    {
+                        y = x;
+                        x = new double[y.Length];
+                        for (int i = 0; i < y.Length; i++) x[i] = i;
+                    }
+                    else
+                    {
+                        y = getNextArray();
+                    }
+                }
+                interp.getRightParen();
+                plot = new Plot(title, xLabel, yLabel, x, y);
+                return double.NaN;
+            }
+            if (name == "getValues")
+            {
+                Variable xvar = getFirstArrayVariable();
+                Variable yvar = getLastArrayVariable();
+                ImagePlus imp = getImage();
+                float[] xvalues = imp.getProperty("XValues") as float[] ?? Array.Empty<float>();
+                float[] yvalues = imp.getProperty("YValues") as float[] ?? Array.Empty<float>();
+                if (xvalues.Length == 0)
+                {
+                    Form? win = imp.getWindow();
+                    if (win is PlotWindow pw)
+                    {
+                        xvalues = pw.getXValues();
+                        yvalues = pw.getYValues();
+                    }
+                    else if (win is HistogramWindow hw)
+                    {
+                        double[] hx = hw.getXValues();
+                        int[] hy = hw.getHistogram();
+                        xvalues = hx.Select(v => (float)v).ToArray();
+                        yvalues = hy.Select(v => (float)v).ToArray();
+                    }
+                    else if (imp.getPlot() is Plot p)
+                    {
+                        xvalues = p.getXValues();
+                        yvalues = p.getYValues();
+                    }
+                }
+                xvar.setArray(xvalues.Select(v => new Variable(v)).ToArray());
+                yvar.setArray(yvalues.Select(v => new Variable(v)).ToArray());
+                return double.NaN;
+            }
+            if (name is "showValues" or "showValuesWithLabels")
+            {
+                bool useLabels = name == "showValuesWithLabels";
+                string title = "Results";
+                if (interp.nextToken() == '(')
+                {
+                    interp.getLeftParen();
+                    if (interp.nextToken() != ')') title = getString();
+                    interp.getRightParen();
+                }
+                ImagePlus imp = getImage();
+                Form? win = imp.getWindow();
+                Plot? p = win is PlotWindow pw ? pw.getPlot() : imp.getPlot();
+                if (p == null) { interp.error("No plot window"); return double.NaN; }
+                ResultsTable rt = useLabels ? p.getResultsTableWithLabels() : p.getResultsTable(true);
+                tables[title] = rt;
+                rt.show(title);
+                return double.NaN;
+            }
+
+            Plot? currentPlot = plot ?? WindowManager.getCurrentImage()?.getProperty(Plot.PROPERTY_KEY) as Plot;
+            if (currentPlot == null)
+            {
+                interp.error("No plot window and no plot under construction");
+                return double.NaN;
+            }
+
             switch (name)
             {
-                case "create":
-                    plot = new Plot(asStr(args.ElementAtOrDefault(0), "Plot"),
-                        asStr(args.ElementAtOrDefault(1), "X"),
-                        asStr(args.ElementAtOrDefault(2), "Y"));
-                    return 1.0;
-                case "add":
-                    if (plot != null && args.Count >= 3)
+                case "setFrameSize":
+                    currentPlot.setFrameSize((int)getFirstArg(), (int)getLastArg());
+                    return double.NaN;
+                case "setLimits":
+                    currentPlot.setLimits(getFirstArg(), getNextArg(), getNextArg(), getLastArg());
+                    return double.NaN;
+                case "setLimitsToFit":
+                    interp.getParens();
+                    currentPlot.setLimitsToFit(true);
+                    return double.NaN;
+                case "setLogScaleX":
+                    if (interp.nextNextToken() == ')') { interp.getParens(); currentPlot.setAxisXLog(true); }
+                    else currentPlot.setAxisXLog(getBooleanArg());
+                    currentPlot.updateImage();
+                    return double.NaN;
+                case "setLogScaleY":
+                    if (interp.nextNextToken() == ')') { interp.getParens(); currentPlot.setAxisYLog(true); }
+                    else currentPlot.setAxisYLog(getBooleanArg());
+                    currentPlot.updateImage();
+                    return double.NaN;
+                case "getLimits":
                     {
-                        double[] xs = (args[1] as Variable[] ?? Array.Empty<Variable>()).Select(v => v.getValue()).ToArray();
-                        double[] ys = (args[2] as Variable[] ?? Array.Empty<Variable>()).Select(v => v.getValue()).ToArray();
-                        plot.addPoints(xs, ys, Plot.LINE);
+                        double[] limits = currentPlot.getLimits();
+                        getFirstVariable().setValue(limits[0]);
+                        getNextVariable().setValue(limits[1]);
+                        getNextVariable().setValue(limits[2]);
+                        getLastVariable().setValue(limits[3]);
+                        return double.NaN;
                     }
-                    return 1.0;
+                case "freeze":
+                    currentPlot.setFrozen(getBooleanArg());
+                    return double.NaN;
+                case "removeNaNs":
+                    interp.getParens();
+                    currentPlot.removeNaNs();
+                    return double.NaN;
+                case "addLegend":
+                case "setLegend":
+                    {
+                        string labels = getFirstString();
+                        string options = interp.nextToken() != ')' ? getLastString() : "auto";
+                        if (options == "auto" && interp.token != ')') interp.getRightParen();
+                        currentPlot.setColor(Color.Black);
+                        currentPlot.setLineWidth(1);
+                        currentPlot.addLegend(labels, options);
+                        return double.NaN;
+                    }
+                case "setStyle":
+                    {
+                        int index = (int)getFirstArg();
+                        if (index < 0 || index >= currentPlot.getNumPlotObjects()) interp.error("Index out of bounds");
+                        currentPlot.setStyle(index, getLastString());
+                        if (plot == null) currentPlot.updateImage();
+                        return double.NaN;
+                    }
+                case "makeHighResolution":
+                    {
+                        string title = getFirstString();
+                        double scale = getNextArg();
+                        bool aa = true;
+                        if (interp.nextToken() != ')')
+                        {
+                            if (getLastString().Contains("disable", StringComparison.OrdinalIgnoreCase)) aa = false;
+                        }
+                        else interp.getRightParen();
+                        currentPlot.makeHighResolution(title, (float)scale, aa, true);
+                        return double.NaN;
+                    }
+                case "setColor":
+                    {
+                        interp.getLeftParen();
+                        Color c1 = readMacroColor();
+                        Color c2 = c1;
+                        bool hasTwo = interp.nextToken() != ')';
+                        if (hasTwo) { interp.getComma(); c2 = readMacroColor(); }
+                        interp.getRightParen();
+                        if (hasTwo) currentPlot.setColor(c1, c2);
+                        else currentPlot.setColor(c1);
+                        return double.NaN;
+                    }
+                case "setBackgroundColor":
+                    interp.getLeftParen();
+                    Color bg = readMacroColor();
+                    interp.getRightParen();
+                    currentPlot.setBackgroundColor(bg);
+                    return double.NaN;
+                case "setFontSize":
+                case "setAxisLabelSize":
+                    {
+                        float size = (float)getFirstArg();
+                        int style = -1;
+                        if (interp.nextToken() != ')')
+                        {
+                            string opts = getNextString().ToLowerInvariant();
+                            style = 0;
+                            if (opts.Contains("bold", StringComparison.Ordinal)) style |= (int)FontStyle.Bold;
+                            if (opts.Contains("ital", StringComparison.Ordinal)) style |= (int)FontStyle.Italic;
+                        }
+                        interp.getRightParen();
+                        if (name == "setAxisLabelSize") currentPlot.setAxisLabelFont(style, size);
+                        else currentPlot.setFont(style, size);
+                        currentPlot.updateImage();
+                        return double.NaN;
+                    }
+                case "setXYLabels":
+                    currentPlot.setXYLabels(getFirstString(), getLastString());
+                    currentPlot.updateImage();
+                    return double.NaN;
+                case "setFormatFlags":
+                    {
+                        string flagString = getStringArg();
+                        try
+                        {
+                            currentPlot.setFormatFlags(Convert.ToInt32(flagString, 2));
+                            currentPlot.updateImage();
+                        }
+                        catch (Exception) { interp.error("Plot format flags not binary"); }
+                        return double.NaN;
+                    }
+                case "useTemplate":
+                case "addFromPlot":
+                    {
+                        interp.getLeftParen();
+                        ImagePlus? sourceImp = isStringArg()
+                            ? WindowManager.getImage(getString())
+                            : WindowManager.getImage((int)interp.getExpression());
+                        if (sourceImp == null) { interp.error("Plot source image not found"); return double.NaN; }
+                        Plot? sourcePlot = sourceImp.getProperty(Plot.PROPERTY_KEY) as Plot;
+                        if (sourcePlot == null) { interp.error("No plot: " + sourceImp.getTitle()); return double.NaN; }
+                        if (name == "addFromPlot")
+                        {
+                            int objectIndex = (int)getNextArg();
+                            currentPlot.addObjectFromPlot(sourcePlot, objectIndex);
+                            currentPlot.updateImage();
+                        }
+                        else currentPlot.useTemplate(sourcePlot);
+                        interp.getRightParen();
+                        return double.NaN;
+                    }
+                case "setOptions":
+                    currentPlot.setOptions(getStringArg());
+                    currentPlot.updateImage();
+                    return double.NaN;
+                case "getFrameBounds":
+                    {
+                        Rectangle r = currentPlot.getDrawingFrame();
+                        getFirstVariable().setValue(r.X);
+                        getNextVariable().setValue(r.Y);
+                        getNextVariable().setValue(r.Width);
+                        getLastVariable().setValue(r.Height);
+                        return double.NaN;
+                    }
+                case "objectCount":
+                case "getNumObjects":
+                    if (interp.nextToken() == '(') interp.getParens();
+                    return currentPlot.getNumPlotObjects();
+                case "add":
+                    {
+                        string shape = getFirstString();
+                        int what = Plot.toShape(shape);
+                        double[] x = getNextArray();
+                        double[] y;
+                        double[]? errorBars = null;
+                        string? label = null;
+                        if (interp.nextToken() == ')')
+                        {
+                            y = x;
+                            x = new double[y.Length];
+                            for (int i = 0; i < y.Length; i++) x[i] = i;
+                        }
+                        else
+                        {
+                            interp.getComma();
+                            y = getNumericArray();
+                            if (interp.nextToken() != ')')
+                            {
+                                interp.getComma();
+                                if (isArrayArg()) errorBars = getNumericArray();
+                                else label = getString();
+                            }
+                        }
+                        interp.getRightParen();
+                        if (what == -1) currentPlot.addErrorBars(y);
+                        else if (what == -2) currentPlot.addHorizontalErrorBars(y);
+                        else if (errorBars != null) currentPlot.addPoints(x, y, errorBars, what);
+                        else currentPlot.add(shape, x, y);
+                        if (label != null) currentPlot.setLabel(-1, label);
+                        return double.NaN;
+                    }
+                case "replace":
+                    currentPlot.replace((int)getFirstArg(), getNextString(), getNextArray(), getLastArray());
+                    return double.NaN;
+                case "addText":
+                case "drawLabel":
+                    {
+                        string str = getFirstString();
+                        double x = getNextArg();
+                        double y = getLastArg();
+                        currentPlot.setJustification(justification);
+                        currentPlot.addLabel(x, y, str);
+                        return double.NaN;
+                    }
+                case "enableLive":
+                    {
+                        bool b = getBooleanArg();
+                        ImagePlus? imp = currentPlot.getImagePlus();
+                        if (imp?.getWindow() is PlotWindow pw) pw.enableLivePlot(b);
+                        return double.NaN;
+                    }
+                case "update":
+                    {
+                        if (currentPlot == plot)
+                        {
+                            ImagePlus? plotImage = WindowManager.getImage(plotID);
+                            if (plotImage?.getWindow() is PlotWindow pw) pw.drawPlot(plot);
+                            else
+                            {
+                                PlotWindow? pw2 = plot.show();
+                                if (pw2 != null) plotID = pw2.getImagePlus().getID();
+                            }
+                        }
+                        else currentPlot.updateImage();
+                        plot = null;
+                        interp.getParens();
+                        return double.NaN;
+                    }
+            }
+
+            if (plot == null)
+            {
+                interp.error("No plot defined");
+                return double.NaN;
+            }
+
+            switch (name)
+            {
                 case "show":
-                    plot?.show();
-                    plot = null;
-                    return 1.0;
+                    {
+                        PlotWindow? pw = plot.show();
+                        if (pw != null) plotID = pw.getImagePlus().getID();
+                        plot = null;
+                        interp.getParens();
+                        return double.NaN;
+                    }
+                case "drawLine":
+                    plot.drawLine(getFirstArg(), getNextArg(), getNextArg(), getLastArg());
+                    return double.NaN;
+                case "drawNormalizedLine":
+                    plot.drawNormalizedLine(getFirstArg(), getNextArg(), getNextArg(), getLastArg());
+                    return double.NaN;
+                case "drawVectors":
+                    plot.drawVectors(getFirstArray(), getNextArray(), getNextArray(), getLastArray());
+                    return double.NaN;
+                case "drawShapes":
+                    {
+                        string type = getFirstString().ToLowerInvariant();
+                        int nCoords = type.Contains("rectangles", StringComparison.Ordinal) ? 4
+                            : type.Contains("boxes", StringComparison.Ordinal) ? 6 : 0;
+                        if (nCoords == 0) { interp.error("Must contain 'rectangles' or 'boxes'"); return double.NaN; }
+                        double[][]? arr2D = null;
+                        int nBoxes = 0;
+                        for (int jj = 0; jj < nCoords; jj++)
+                        {
+                            interp.getToken();
+                            if (interp.token == ',')
+                            {
+                                double[] arr;
+                                if (!isArrayArg()) { interp.putTokenBack(); arr = new[] { getNextArg() }; }
+                                else { interp.putTokenBack(); arr = getNextArray(); }
+                                nBoxes = arr.Length;
+                                if (jj > 0 && arr2D != null && arr2D[0].Length != nBoxes)
+                                {
+                                    interp.error("Arrays must have same length (" + nBoxes + ")");
+                                    return double.NaN;
+                                }
+                                arr2D ??= new double[nCoords][];
+                                arr2D[jj] = arr;
+                            }
+                        }
+                        interp.getRightParen();
+                        var shapeData = new ArrayList();
+                        if (arr2D != null)
+                        {
+                            for (int box = 0; box < nBoxes; box++)
+                            {
+                                float[] coords = new float[nCoords];
+                                for (int coord = 0; coord < nCoords; coord++)
+                                    coords[coord] = (float)(arr2D[coord]?[box] ?? 0.0);
+                                shapeData.Add(coords);
+                            }
+                        }
+                        plot.drawShapes(type, shapeData);
+                        return double.NaN;
+                    }
+                case "drawGrid":
+                    interp.getParens();
+                    plot.drawShapes("redraw_grid", null);
+                    return double.NaN;
+                case "addHistogram":
+                    {
+                        interp.getLeftParen();
+                        double[] arrD = getNumericArray();
+                        interp.getComma();
+                        double binWidth = interp.getExpression();
+                        double binCenter = 0.0;
+                        interp.getToken();
+                        if (interp.token == ',') binCenter = interp.getExpression();
+                        else interp.putTokenBack();
+                        interp.getRightParen();
+                        plot.addHistogram(arrD, binWidth, binCenter);
+                        return double.NaN;
+                    }
+                case "appendToStack":
+                    interp.getParens();
+                    plot.appendToStack();
+                    return double.NaN;
                 default:
-                    // shortcut: additional Plot.* styling subcommands omitted until requested
-                    return 1.0;
+                    if (name.StartsWith("setLineWidth", StringComparison.Ordinal))
+                    {
+                        plot.setLineWidth((float)getArg());
+                        return double.NaN;
+                    }
+                    if (name.StartsWith("setJustification", StringComparison.Ordinal))
+                    {
+                        string j = getStringArg().ToLowerInvariant();
+                        justification = j switch
+                        {
+                            "center" => ImageProcessor.CENTER_JUSTIFY,
+                            "right" => ImageProcessor.RIGHT_JUSTIFY,
+                            _ => ImageProcessor.LEFT_JUSTIFY
+                        };
+                        return double.NaN;
+                    }
+                    interp.error("Unrecognized plot function: " + name);
+                    return double.NaN;
             }
         }
 
@@ -1069,11 +2427,143 @@ namespace ImageK.Macros
             return "";
         }
 
+        private static Type? resolveJavaOrDotNetType(string className)
+        {
+            if (string.IsNullOrWhiteSpace(className)) return null;
+            var asm = typeof(IJ).Assembly;
+            Type? exact = asm.GetType(className, false, true);
+            if (exact != null) return exact;
+
+            string[] parts = className.Split('.');
+            if (parts.Length == 0) return null;
+            if (parts[0].Equals("ij", StringComparison.OrdinalIgnoreCase))
+            {
+                parts[0] = "ImageK";
+                for (int i = 1; i < parts.Length - 1; i++)
+                {
+                    parts[i] = parts[i].ToLowerInvariant() switch
+                    {
+                        "plugin" => "Plugin",
+                        "filter" => "Filter",
+                        "frame" => "Frame",
+                        "tool" => "Tool",
+                        "gui" => "Gui",
+                        "io" => "IO",
+                        "process" => "Process",
+                        "measure" => "Measure",
+                        "util" => "Util",
+                        "macro" => "Macros",
+                        "text" => "Text",
+                        _ => char.ToUpperInvariant(parts[i][0]) + parts[i][1..]
+                    };
+                }
+            }
+            string mapped = string.Join(".", parts);
+            return asm.GetType(mapped, false, true);
+        }
+
         private string callExtensionOrStatic()
         {
-            var args = readDotArgs();
-            // shortcut: arbitrary Java class static reflection calls omitted on .NET runtime
-            return args.Count > 0 ? asStr(args[0]) : "";
+            string fullName = getFirstString();
+            int dot = fullName.LastIndexOf('.');
+            if (dot < 0)
+            {
+                interp.error("'classname.methodname' expected");
+                return "";
+            }
+            string className = fullName.Substring(0, dot);
+            string methodName = fullName.Substring(dot + 1);
+
+            var argList = new List<string>();
+            while (interp.nextToken() == ',')
+                argList.Add(getNextString());
+            interp.getRightParen();
+            string[] rawArgs = argList.ToArray();
+
+            Type? targetType = resolveJavaOrDotNetType(className);
+            if (targetType == null)
+            {
+                interp.error("Could not load class " + className);
+                return "";
+            }
+
+            MethodInfo[] methods = targetType.GetMethods(BindingFlags.Public | BindingFlags.Static)
+                .Where(m => m.Name == methodName && m.GetParameters().Length == rawArgs.Length)
+                .ToArray();
+
+            MethodInfo? matched = null;
+            object?[] invokeArgs = Array.Empty<object?>();
+
+            // 1. Exact string parameter match
+            foreach (MethodInfo m in methods)
+            {
+                if (m.GetParameters().All(p => p.ParameterType == typeof(string)))
+                {
+                    matched = m;
+                    invokeArgs = rawArgs.Cast<object?>().ToArray();
+                    break;
+                }
+            }
+
+            // 2. Fallback matching Java Functions.call(): convert numeric strings to int/double when appropriate
+            if (matched == null && rawArgs.Length > 0)
+            {
+                foreach (MethodInfo m in methods)
+                {
+                    var ps = m.GetParameters();
+                    var converted = new object?[rawArgs.Length];
+                    bool ok = true;
+                    for (int i = 0; i < ps.Length; i++)
+                    {
+                        Type pt = ps[i].ParameterType;
+                        if (pt == typeof(string))
+                        {
+                            converted[i] = rawArgs[i];
+                        }
+                        else if (pt == typeof(int) && !double.IsNaN(Tools.parseDouble(rawArgs[i])))
+                        {
+                            converted[i] = (int)Tools.parseDouble(rawArgs[i]);
+                        }
+                        else if (pt == typeof(double) && !double.IsNaN(Tools.parseDouble(rawArgs[i])))
+                        {
+                            converted[i] = Tools.parseDouble(rawArgs[i]);
+                        }
+                        else
+                        {
+                            ok = false;
+                            break;
+                        }
+                    }
+                    if (ok)
+                    {
+                        matched = m;
+                        invokeArgs = converted;
+                        break;
+                    }
+                }
+            }
+
+            if (matched == null)
+            {
+                interp.error("Could not find the method " + methodName + " with " + rawArgs.Length + " parameter(s) in class " + className);
+                return "";
+            }
+
+            try
+            {
+                object? res = matched.Invoke(null, invokeArgs);
+                return res?.ToString() ?? "";
+            }
+            catch (TargetInvocationException tie)
+            {
+                interp.error(tie.InnerException?.Message ?? tie.Message);
+                return "";
+            }
+            catch (Exception e)
+            {
+                interp.error(e.Message);
+                return "";
+            }
         }
 
         private string execCommand()

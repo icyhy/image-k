@@ -1197,14 +1197,14 @@ namespace ImageK.Measure
             counter--;
         }
   //
-  //       /** Deletes the specified rows. */
-  //       public void deleteRows(int index1, int index2)
-  //       {
-  //           if (index1 < 0) index1 = 0;
-  //           int n = index2 - index1 + 1;
-  //           for (int i = index1; i < index1 + n; i++)
-  //               deleteRow(index1);
-  //       }
+        /** Deletes the specified rows. */
+        public void deleteRows(int index1, int index2)
+        {
+            if (index1 < 0) index1 = 0;
+            int n = index2 - index1 + 1;
+            for (int i = index1; i < index1 + n; i++)
+                deleteRow(index1);
+        }
   //
   //       /** Deletes the specified column. */
   //       public void deleteColumn(String column)

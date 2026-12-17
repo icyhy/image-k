@@ -324,7 +324,6 @@ This is an 32-bit RGB image and methods that operate on that image.. Based on th
 		    return snapshotPixels;
 	    }
 
-        private static int j = 0;
         /** Fills pixels that are within roi and part of the mask.
 		    Does nothing if the mask is not the same as the the ROI. */
 	    public override void fill(ImageProcessor mask)
@@ -335,9 +334,6 @@ This is an 32-bit RGB image and methods that operate on that image.. Based on th
 		    int roiX = this.roiX, roiY = this.roiY;
 		    if (mask.getWidth() != roiWidth || mask.getHeight() != roiHeight)
 			    return;
-            j++;
-            this.createImage().Save($"{j}before_text.bmp", ImageFormat.Bmp);
-            mask.createImage().Save($"{j}text_({roiX},{roiY}).bmp", ImageFormat.Bmp);
             byte[] mpixels = (byte[])mask.getPixels();
 		    for (int y = roiY, my = 0; y < (roiY + roiHeight); y++, my++)
 		    {
@@ -350,7 +346,6 @@ This is an 32-bit RGB image and methods that operate on that image.. Based on th
 				    i++;
 			    }
 		    }
-            this.createImage().Save($"{j}after_text.bmp", ImageFormat.Bmp);
         }
 
 	    /** Returns a copy of the pixel data. Or returns a reference to the

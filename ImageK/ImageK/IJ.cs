@@ -1875,6 +1875,74 @@ namespace ImageK
         public static string getVersion() => VERSION;
 
         public static string getFullVersion() => VERSION + ImageK.BUILD;
+        /** Opens a URL and returns the contents as a string.
+            Returns "<Error: message>" if there an error, including host or file not found. */
+        public static string openUrlAsString(string url)
+        {
+            url = IO.Opener.updateUrl(url);
+            if (debugMode) log("OpenUrlAsString: " + url);
+            url = url.Replace(" ", "%20");
+            try
+            {
+                using var client = new System.Net.Http.HttpClient();
+                var bytes = client.GetByteArrayAsync(url).GetAwaiter().GetResult();
+                if (bytes.Length > 5242880L)
+                    return "<Error: file is larger than 5MB>";
+                var sb = new System.Text.StringBuilder();
+                using var br = new System.IO.StringReader(System.Text.Encoding.UTF8.GetString(bytes));
+                string? line;
+                while ((line = br.ReadLine()) != null)
+                    sb.Append(line + "\n");
+                return sb.ToString();
+            }
+            catch (System.Exception e)
+            {
+                return "<Error: " + e + ">";
+            }
+        }
+
+        /** Deletes 'row1' through 'row2' of the "Results" window, where
+            'row1' and 'row2' must be in the range 0-Analyzer.getCounter()-1. */
+        public static void deleteRows(int row1, int row2)
+        {
+            var rt = Plugin.Filter.Analyzer.getResultsTable();
+            rt.deleteRows(row1, row2);
+            rt.show("Results");
+        }
+
+        /** Changes the name of a table window from 'oldTitle' to 'newTitle'. */
+        public static void renameResults(string oldTitle, string newTitle)
+        {
+            var frame = WindowManager.getFrame(oldTitle);
+            if (frame == null)
+            {
+                error("Rename", "\"" + oldTitle + "\" not found");
+                return;
+            }
+            frame.Text = newTitle;
+        }
+
+        /** Changes the title of the front table window to 'title'. */
+        public static void renameResults(string title)
+        {
+            var frame = WindowManager.getFrontWindow();
+            if (frame != null)
+                frame.Text = title;
+        }
+
+        /** Appends 'str' (plus a newline) to the file at 'path'. Returns an error message or null. */
+        public static string? append(string str, string path)
+        {
+            try
+            {
+                System.IO.File.AppendAllText(path, str + "\n");
+                return null;
+            }
+            catch (System.Exception e)
+            {
+                return "" + e;
+            }
+        }
 
         public static string getLog() => logBuffer.ToString();
 
