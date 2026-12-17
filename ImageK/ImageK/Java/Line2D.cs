@@ -1233,7 +1233,7 @@ namespace ImageK.Java
         // }
         public object Clone()
         {
-            throw new NotImplementedException();
+            return MemberwiseClone();
         }
     }
 

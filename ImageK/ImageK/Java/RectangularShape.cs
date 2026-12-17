@@ -1,4 +1,4 @@
-﻿using Microsoft.VisualBasic.ApplicationServices;
+using Microsoft.VisualBasic.ApplicationServices;
 using System;
 using System.Collections.Generic;
 using System.IO.Packaging;
@@ -409,7 +409,7 @@ namespace ImageK.Java
         // }
         public object Clone()
         {
-            throw new NotImplementedException();
+            return MemberwiseClone();
         }
     }
 

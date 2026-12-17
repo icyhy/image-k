@@ -132,24 +132,23 @@ namespace ImageK.Gui
 
 	    public void nudgeCorner(int key)
         {
-            throw new NotImplementedException();
-            // if (ic == null) return;
-            // double x1 = xpf[handle[2]] + x;
-            // double y1 = ypf[handle[2]] + y;
-            // double x2 = xpf[handle[0]] + x;
-            // double y2 = ypf[handle[0]] + y;
-            // double inc = 1.0 / ic.getMagnification();
-            // switch (key)
-            // {
-            //  case KeyEvent.VK_UP: y2 -= inc; break;
-            //  case KeyEvent.VK_DOWN: y2 += inc; break;
-            //  case KeyEvent.VK_LEFT: x2 -= inc; break;
-            //  case KeyEvent.VK_RIGHT: x2 += inc; break;
-            // }
-            // makeEllipse(x1, y1, x2, y2);
-            // imp.draw();
-            // notifyListeners(RoiListener.MOVED);
-            // showStatus();
+            if (ic == null) return;
+            double x1 = xpf[handle[2]] + x;
+            double y1 = ypf[handle[2]] + y;
+            double x2 = xpf[handle[0]] + x;
+            double y2 = ypf[handle[0]] + y;
+            double inc = 1.0 / ic.getMagnification();
+            switch ((Keys)key)
+            {
+                case Keys.Up: y2 -= inc; break;
+                case Keys.Down: y2 += inc; break;
+                case Keys.Left: x2 -= inc; break;
+                case Keys.Right: x2 += inc; break;
+            }
+            makeEllipse(x1, y1, x2, y2);
+            imp?.draw();
+            notifyListeners(RoiListener.RoiEvents.MOVED);
+            showStatus();
         }
 
 	    void makePolygonRelative()

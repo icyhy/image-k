@@ -1,4 +1,4 @@
-﻿#region << 版 本 注 释 >>
+#region << 版 本 注 释 >>
 /*----------------------------------------------------------------
  * 版权所有 (c) 2022 北京超维景生物科技有限公司 保留所有权利。
  * 
@@ -517,14 +517,12 @@ namespace ImageK.Java
          */
         public bool intersects(double x, double y, double w, double h)
         {
-            throw new NotImplementedException();
-            // if (npoints <= 0 || !getBoundingBox().intersects(x, y, w, h))
-            // {
-            //     return false;
-            // }
-            //
-            // Crossings cross = getCrossings(x, y, x+w, y+h);
-            // return (cross == null || !cross.isEmpty());
+            if (npoints <= 0 || w <= 0 || h <= 0)
+                return false;
+            Rectangle bbox = getBoundingBox();
+            if (x + w <= bbox.X || x >= bbox.Right || y + h <= bbox.Y || y >= bbox.Bottom)
+                return false;
+            return ShapeGeometryHelper.IntersectsRect(toPolygonRing(), x, y, w, h, PathIterator.WIND_EVEN_ODD);
         }
 
         /**
@@ -542,14 +540,20 @@ namespace ImageK.Java
          */
         public bool contains(double x, double y, double w, double h)
         {
-            throw new NotImplementedException();
-            // if (npoints <= 0 || !getBoundingBox().intersects(x, y, w, h))
-            // {
-            //     return false;
-            // }
-            //
-            // Crossings cross = getCrossings(x, y, x+w, y+h);
-            // return (cross != null && cross.covers(y, y+h));
+            if (npoints <= 0 || w <= 0 || h <= 0)
+                return false;
+            Rectangle bbox = getBoundingBox();
+            if (x < bbox.X || y < bbox.Y || x + w > bbox.Right || y + h > bbox.Bottom)
+                return false;
+            return ShapeGeometryHelper.ContainsRect(toPolygonRing(), x, y, w, h, PathIterator.WIND_EVEN_ODD);
+        }
+
+        private List<List<PointF>> toPolygonRing()
+        {
+            List<PointF> ring = new List<PointF>(npoints);
+            for (int i = 0; i < npoints; i++)
+                ring.Add(new PointF(xpoints[i], ypoints[i]));
+            return new List<List<PointF>> { ring };
         }
 
         /**

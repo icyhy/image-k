@@ -1,4 +1,4 @@
-﻿#region << 版 本 注 释 >>
+#region << 版 本 注 释 >>
 /*----------------------------------------------------------------
  * 创建者：huangyang
  * 电子邮箱：huangyang@tvscope.cn
@@ -262,17 +262,16 @@ namespace ImageK.Plugin
 
 	    public static void record(ImagePlus imp, int w2, int h2, int d2, int method)
         {
-            throw new NotImplementedException();
-            // if (!Recorder.scriptMode())
-            // 	return;
-            // string options = "";
-            // if (method == ImageProcessor.NONE)
-            // 	options = "none";
-            // else if (method == ImageProcessor.BICUBIC)
-            // 	options = "bicubic";
-            // else
-            // 	options = "bilinear";
-            // Recorder.recordCall("imp = imp.resize(" + w2 + ", " + h2 + (d2 > 0 && d2 != imp.getStackSize() ? ", " + d2 : "") + ", \"" + options + "\");");
+            if (!Recorder.scriptMode())
+                return;
+            string options;
+            if (method == ImageProcessor.NONE)
+                options = "none";
+            else if (method == ImageProcessor.BICUBIC)
+                options = "bicubic";
+            else
+                options = "bilinear";
+            Recorder.recordCall("imp = imp.resize(" + w2 + ", " + h2 + (d2 > 0 && d2 != imp.getStackSize() ? ", " + d2 : "") + ", \"" + options + "\");");
         }
 
 	    bool showDialog(ImageProcessor ip)

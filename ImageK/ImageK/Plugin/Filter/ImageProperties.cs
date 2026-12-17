@@ -15,7 +15,7 @@ namespace ImageK.Plugin.Filter
     public class ImageProperties : BasePlugInFilter
     {
         private const string SAME = "-";
-        private const int NANOMETER = 0, MICROMETER = 1, MILLIMETER = 2, CENTIMETER = 3,
+        public const int NANOMETER = 0, MICROMETER = 1, MILLIMETER = 2, CENTIMETER = 3,
             METER = 4, KILOMETER = 5, INCH = 6, FOOT = 7, MILE = 8, PIXEL = 9, OTHER_UNIT = 10;
 
         private ImagePlus imp;
@@ -257,7 +257,7 @@ namespace ImageK.Plugin.Filter
             return newScale;
         }
 
-        private static int getUnitIndex(string unit)
+        public static int getUnitIndex(string unit)
         {
             if (unit == null)
                 return OTHER_UNIT;
@@ -283,7 +283,7 @@ namespace ImageK.Plugin.Filter
             return OTHER_UNIT;
         }
 
-        private static double getUnitsPerCm(int unitIndex)
+        public static double getUnitsPerCm(int unitIndex)
         {
             switch (unitIndex)
             {

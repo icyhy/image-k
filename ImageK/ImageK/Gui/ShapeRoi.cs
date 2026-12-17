@@ -276,7 +276,7 @@ namespace ImageK.Gui
             {
                 return path.createTranslated(-bounds.X, -bounds.Y);
             }
-            throw new NotImplementedException($"ShapeRoi shape constructor does not support {source.GetType().Name} yet.");
+            return copyShapeTranslated(source, -bounds.X, -bounds.Y, flatten: false);
         }
 
         private static Shape cloneSupportedShape(Shape source)
@@ -316,7 +316,39 @@ namespace ImageK.Gui
                 return new Line2D.Double(line.getX1() + dx, line.getY1() + dy, line.getX2() + dx, line.getY2() + dy);
             if (source is GeneralPath path)
                 return path.createTranslated(dx, dy);
-            throw new NotImplementedException($"ShapeRoi shape translation does not support {source.GetType().Name} yet.");
+            return copyShapeTranslated(source, dx, dy, flatten: false);
+        }
+
+        private static GeneralPath copyShapeTranslated(Shape source, float dx, float dy, bool flatten)
+        {
+            GeneralPath gp = new GeneralPath(GeneralPath.WIND_EVEN_ODD);
+            PathIterator pIter = flatten
+                ? new FlatteningPathIterator(source.getPathIterator(), FLATNESS)
+                : source.getPathIterator();
+            float[] coords = new float[6];
+            while (!pIter.isDone())
+            {
+                switch (pIter.currentSegment(coords))
+                {
+                    case PathIterator.SEG_MOVETO:
+                        gp.moveTo(coords[0] + dx, coords[1] + dy);
+                        break;
+                    case PathIterator.SEG_LINETO:
+                        gp.lineTo(coords[0] + dx, coords[1] + dy);
+                        break;
+                    case PathIterator.SEG_QUADTO:
+                        gp.quadTo(coords[0] + dx, coords[1] + dy, coords[2] + dx, coords[3] + dy);
+                        break;
+                    case PathIterator.SEG_CUBICTO:
+                        gp.curveTo(coords[0] + dx, coords[1] + dy, coords[2] + dx, coords[3] + dy, coords[4] + dx, coords[5] + dy);
+                        break;
+                    case PathIterator.SEG_CLOSE:
+                        gp.closePath();
+                        break;
+                }
+                pIter.next();
+            }
+            return gp;
         }
 
         /**********************************************************************************/
@@ -475,6 +507,9 @@ namespace ImageK.Gui
                         int[] yCoords = ((PolygonRoi)roi).getYCoordinates();
                         shape = new Polygon(xCoords, yCoords, nPoints);
                     }
+                    break;
+                case Roi.OVAL:
+                    shape = ((OvalRoi)roi).getPolygon(false);
                     break;
             	// case Roi.OVAL:
             	// 	if (roiType == Roi.OVAL)
@@ -701,7 +736,10 @@ namespace ImageK.Gui
                 return parseLinearPathRois(pIter).ToArray();
             }
 
-            throw new NotImplementedException($"ShapeRoi.getRois does not support {shape.GetType().Name} yet.");
+            PathIterator fallbackIter = flatten
+                ? new FlatteningPathIterator(shape.getPathIterator(), flatness)
+                : shape.getPathIterator();
+            return parseLinearPathRois(fallbackIter).ToArray();
         }
 
         private Roi createRectangleRoi(RectangularShape rectangle)
@@ -778,8 +816,36 @@ namespace ImageK.Gui
                         closed = true;
                         break;
                     case PathIterator.SEG_QUADTO:
+                        if (xPoints.Count > 0)
+                        {
+                            float x0 = xPoints[xPoints.Count - 1];
+                            float y0 = yPoints[yPoints.Count - 1];
+                            const int steps = 16;
+                            for (int s = 1; s <= steps; s++)
+                            {
+                                float t = s / (float)steps;
+                                float u = 1f - t;
+                                xPoints.Add(u * u * x0 + 2f * u * t * coords[0] + t * t * coords[2]);
+                                yPoints.Add(u * u * y0 + 2f * u * t * coords[1] + t * t * coords[3]);
+                            }
+                        }
+                        break;
                     case PathIterator.SEG_CUBICTO:
-                        throw new NotImplementedException("ShapeRoi.getRois curved path parsing requires flattening first.");
+                        if (xPoints.Count > 0)
+                        {
+                            float x0 = xPoints[xPoints.Count - 1];
+                            float y0 = yPoints[yPoints.Count - 1];
+                            const int steps = 16;
+                            for (int s = 1; s <= steps; s++)
+                            {
+                                float t = s / (float)steps;
+                                float u = 1f - t;
+                                float u2 = u * u, t2 = t * t;
+                                xPoints.Add(u2 * u * x0 + 3f * u2 * t * coords[0] + 3f * u * t2 * coords[2] + t2 * t * coords[4]);
+                                yPoints.Add(u2 * u * y0 + 3f * u2 * t * coords[1] + 3f * u * t2 * coords[3] + t2 * t * coords[5]);
+                            }
+                        }
+                        break;
                     default:
                         throw new ArgumentException("Invalid Segment Type: " + segType);
                 }
@@ -1023,6 +1089,20 @@ namespace ImageK.Gui
         //     return shape.contains(x-this.x+1e-3, y-this.y+1e-6); //adding a bit to reduce the likelyhood of numerical errors at integers
         // }
         //
+        public override bool contains(int x, int y)
+        {
+            if (shape == null) return false;
+            return shape.contains(x - this.x + 0.494, y - this.y + 0.49994);
+        }
+
+        public override bool containsPoint(double x, double y)
+        {
+            if (!base.containsPoint(x, y))
+                return false;
+            if (shape == null) return false;
+            return shape.contains(x - this.x + 1e-3, y - this.y + 1e-6);
+        }
+
         /** Returns the perimeter of this ShapeRoi. */
         public override double getLength()
         {
@@ -1036,7 +1116,7 @@ namespace ImageK.Gui
                 return getRectangleLength(rectangle);
             if (shape is GeneralPath path)
                 return getLinearPathLength(path.getPathIterator(), getPixelWidth(), getPixelHeight());
-            throw new NotImplementedException($"ShapeRoi length does not support {shape.GetType().Name} yet.");
+            return getLinearPathLength(new FlatteningPathIterator(shape.getPathIterator(), flatness), getPixelWidth(), getPixelHeight());
         }
         //
         // /** Returns a path iterator for this ROI's shape containing no curved (only straight) segments */
@@ -1989,8 +2069,39 @@ namespace ImageK.Gui
                             yp.Add(float.NaN);
                         }
                         break;
+                    case PathIterator.SEG_QUADTO:
+                        if (xp.Count > subPathStart)
+                        {
+                            float x0 = xp[xp.Count - 1];
+                            float y0 = yp[yp.Count - 1];
+                            const int steps = 16;
+                            for (int s = 1; s <= steps; s++)
+                            {
+                                float t = s / (float)steps;
+                                float u = 1f - t;
+                                xp.Add(u * u * x0 + 2f * u * t * coords[0] + t * t * coords[2]);
+                                yp.Add(u * u * y0 + 2f * u * t * coords[1] + t * t * coords[3]);
+                            }
+                        }
+                        break;
+                    case PathIterator.SEG_CUBICTO:
+                        if (xp.Count > subPathStart)
+                        {
+                            float x0 = xp[xp.Count - 1];
+                            float y0 = yp[yp.Count - 1];
+                            const int steps = 16;
+                            for (int s = 1; s <= steps; s++)
+                            {
+                                float t = s / (float)steps;
+                                float u = 1f - t;
+                                float u2 = u * u, t2 = t * t;
+                                xp.Add(u2 * u * x0 + 3f * u2 * t * coords[0] + 3f * u * t2 * coords[2] + t2 * t * coords[4]);
+                                yp.Add(u2 * u * y0 + 3f * u2 * t * coords[1] + 3f * u * t2 * coords[3] + t2 * t * coords[5]);
+                            }
+                        }
+                        break;
                     default:
-                        throw new NotImplementedException("ShapeRoi curved path flattening is not implemented yet.");
+                        throw new ArgumentException("Invalid Segment Type: " + segType);
                 }
                 pIter.next();
             }

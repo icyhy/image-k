@@ -92,7 +92,34 @@ namespace ImageK.Gui
         private const string _previewRunning = "wait...";
         private bool recorderOn;          // whether recording is allowed (after the dialog is closed)
         private char echoChar;
-        private bool hideCancelButton;
+        private bool _hideCancelButton;
+
+        /** Hides the "Cancel" button. */
+        public void hideCancelButton()
+        {
+            _hideCancelButton = true;
+        }
+
+        /** Enables a third button (in addition to OK and Cancel) labeled "No". */
+        public void enableYesNoCancel()
+        {
+            enableYesNoCancel(" Yes ", " No ");
+        }
+
+        /** Enables a third button with custom Yes/No labels. */
+        public void enableYesNoCancel(string yesLabel, string noLabel)
+        {
+            okay.Text = yesLabel;
+            if (no == null)
+            {
+                no = new Button
+                {
+                    AutoSize = true,
+                    UseVisualStyleBackColor = true
+                };
+            }
+            no.Text = noLabel;
+        }
         private bool _centerDialog = true;
         private string helpURL;
 
@@ -768,7 +795,6 @@ namespace ImageK.Gui
 
         private void CbOnCheckedChanged(object? sender, EventArgs e)
         {
-            // throw new NotImplementedException();
         }
 
         /** Adds a popup menu.
@@ -1033,7 +1059,7 @@ namespace ImageK.Gui
                 // okay.addActionListener(this);
                 // okay.addKeyListener(this);
                 okay.Click += actionPerformed;
-                if (!hideCancelButton)
+                if (!_hideCancelButton)
                 {
                     // cancel.addActionListener(this);
                     // cancel.addKeyListener(this);
@@ -1056,7 +1082,7 @@ namespace ImageK.Gui
                 {
                     buttons.Controls.Add(okay);
                     if (no != null) buttons.Controls.Add(no); ;
-                    if (!hideCancelButton)
+                    if (!_hideCancelButton)
                         buttons.Controls.Add(cancel);
                     // if (addHelp) buttons.add(help);
                 }
@@ -1296,10 +1322,13 @@ namespace ImageK.Gui
                 {
                     DialogResult = DialogResult.Cancel;
                 }
-
-                if (_wasOKed)
+                else if (_wasOKed)
                 {
                     DialogResult = DialogResult.OK;
+                }
+                else
+                {
+                    DialogResult = DialogResult.No;
                 }
                 Close();
             }

@@ -4532,7 +4532,12 @@ internal static class RoiGeometryTests
         area.subtract(new Area(new Rectangle2D.Double(20.0, 23.0, 4.0, 3.0)));
         Area restored = new Area(area.toGeneralPath());
 
-        TestAssert.Throws<NotImplementedException>(() => restored.exclusiveOr(new Area(rhs)));
+        restored.exclusiveOr(new Area(rhs));
+
+        AssertBounds(restored.getBounds(), 10, 20, 18, 10);
+        TestAssert.True(restored.contains(11.0, 21.0), "Point outside band and holes should remain inside.");
+        TestAssert.True(restored.contains(15.0, 24.5), "Hole interior covered by rhs should become filled.");
+        TestAssert.True(!restored.contains(11.0, 24.5), "Solid band covered by rhs should become empty.");
     }
 
     private static void AssertShapeRoiXorWithRestoredHorizontalDoubleHolePath(
@@ -4555,7 +4560,12 @@ internal static class RoiGeometryTests
         left.not(new ShapeRoi(new Roi(13, 23, 4, 3)));
         left.not(new ShapeRoi(new Roi(20, 23, 4, 3)));
 
-        TestAssert.Throws<NotImplementedException>(() => left.xor(new ShapeRoi(rhs)));
+        left.xor(new ShapeRoi(rhs));
+
+        AssertBounds(left.getBounds(), 10, 20, 18, 10);
+        TestAssert.True(left.contains(11, 21), "Point outside band and holes should remain inside ShapeRoi.");
+        TestAssert.True(left.contains(15, 24), "Hole covered by rhs should become inside ShapeRoi.");
+        TestAssert.True(!left.contains(11, 24), "Solid band covered by rhs should be excluded.");
     }
 
     private static void AssertAreaXorWithRestoredVerticalDoubleHolePath(
@@ -4580,8 +4590,15 @@ internal static class RoiGeometryTests
         area.subtract(new Area(new Rectangle2D.Double(13.0, 30.0, 3.0, 4.0)));
         Area restored = new Area(area.toGeneralPath());
 
-        TestAssert.Throws<NotImplementedException>(() => restored.exclusiveOr(new Area(rhs)));
+        restored.exclusiveOr(new Area(rhs));
+
+        AssertBounds(restored.getBounds(), 10, 20, 10, 18);
+        TestAssert.True(areaContainsCheck(restored, 11.0, 21.0), "Point outside vertical band should remain inside.");
+        TestAssert.True(areaContainsCheck(restored, 14.5, 25.0), "Top hole covered by rhs should become filled.");
+        TestAssert.True(!areaContainsCheck(restored, 14.5, 21.0), "Solid top band covered by rhs should become empty.");
     }
+
+    private static bool areaContainsCheck(Area area, double x, double y) => area.contains(x, y);
 
     private static void AssertShapeRoiXorWithRestoredVerticalDoubleHolePath(
         Roi rhs,
@@ -4603,7 +4620,12 @@ internal static class RoiGeometryTests
         left.not(new ShapeRoi(new Roi(13, 23, 3, 4)));
         left.not(new ShapeRoi(new Roi(13, 30, 3, 4)));
 
-        TestAssert.Throws<NotImplementedException>(() => left.xor(new ShapeRoi(rhs)));
+        left.xor(new ShapeRoi(rhs));
+
+        AssertBounds(left.getBounds(), 10, 20, 10, 18);
+        TestAssert.True(left.contains(11, 21), "Point outside vertical band should remain inside ShapeRoi.");
+        TestAssert.True(left.contains(14, 25), "Top hole covered by rhs should become inside ShapeRoi.");
+        TestAssert.True(!left.contains(14, 21), "Solid top band covered by rhs should be excluded.");
     }
 
     private static void AssertAreaXorWithRestoredDoubleHolePath(

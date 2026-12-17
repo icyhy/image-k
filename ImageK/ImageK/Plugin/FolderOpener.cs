@@ -905,7 +905,7 @@ namespace ImageK.Plugin
 
         private void DirFieldOnTextChanged(object? sender, EventArgs e)
         {
-            throw new NotImplementedException();
+            textValueChanged(sender, e);
         }
 
         public void textValueChanged(object? sender, EventArgs e)

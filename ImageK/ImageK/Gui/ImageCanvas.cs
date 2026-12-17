@@ -110,7 +110,14 @@ namespace ImageK.Gui
         private volatile bool paintPending;
         private bool scaleToFit;
         private bool painted;
-        private bool hideZoomIndicator;
+        private bool _hideZoomIndicator;
+
+        public bool hideZoomIndicator(bool hide)
+        {
+            bool prev = _hideZoomIndicator;
+            _hideZoomIndicator = hide;
+            return prev;
+        }
         private bool flattening;
         // private Timer pressTimer;
         // private PopupMenu roiPopupMenu;
@@ -855,36 +862,37 @@ namespace ImageK.Gui
         }
 
         /** Resizes the canvas when the user resizes the window. */
-        void resizeCanvas(int width, int height)
+        internal void resizeCanvas(int width, int height)
         {
-            throw new NotImplementedException();
-            // ImageWindow win = imp.getWindow();
-            // //IJ.log("resizeCanvas: "+srcRect+" "+imageWidth+"  "+imageHeight+" "+width+"  "+height+" "+dstWidth+"  "+dstHeight+" "+win.maxBounds);
-            // if (!maxBoundsReset && (width > dstWidth || height > dstHeight) && win != null && win.maxBounds != null && width != win.maxBounds.width - 10)
-            // {
-            //     if (resetMaxBoundsCount != 0)
-            //         resetMaxBounds(); // Works around problem that prevented window from being larger than maximized size
-            //     resetMaxBoundsCount++;
-            // }
-            // if (scaleToFit || IJ.altKeyDown())
-            // { fitToWindow(); return; }
-            // if (width > imageWidth * magnification)
-            //     width = (int)(imageWidth * magnification);
-            // if (height > imageHeight * magnification)
-            //     height = (int)(imageHeight * magnification);
-            // Dimension size = getSize();
-            // if (srcRect.width < imageWidth || srcRect.height < imageHeight || (painted && (width != size.width || height != size.height)))
-            // {
-            //     setSize(width, height);
-            //     srcRect.width = (int)(dstWidth / magnification);
-            //     srcRect.height = (int)(dstHeight / magnification);
-            //     if ((srcRect.x + srcRect.width) > imageWidth)
-            //         srcRect.x = imageWidth - srcRect.width;
-            //     if ((srcRect.y + srcRect.height) > imageHeight)
-            //         srcRect.y = imageHeight - srcRect.height;
-            //     repaint();
-            // }
-            //IJ.log("resizeCanvas2: "+srcRect+" "+dstWidth+"  "+dstHeight+" "+width+"  "+height);
+            if (imp == null) return;
+            ImageWindow win = imp.getWindow();
+            if (!maxBoundsReset && (width > dstWidth || height > dstHeight) && win != null && win.maxBounds != Rectangle.Empty && width != win.maxBounds.Width - 10)
+            {
+                if (resetMaxBoundsCount != 0)
+                    resetMaxBounds(); // Works around problem that prevented window from being larger than maximized size
+                resetMaxBoundsCount++;
+            }
+            if (scaleToFit || IJ.altKeyDown())
+            {
+                fitToWindow();
+                return;
+            }
+            if (width > imageWidth * magnification)
+                width = (int)(imageWidth * magnification);
+            if (height > imageHeight * magnification)
+                height = (int)(imageHeight * magnification);
+            Size size = this.Size;
+            if (srcRect.Width < imageWidth || srcRect.Height < imageHeight || (painted && (width != size.Width || height != size.Height)))
+            {
+                setSize(width, height);
+                srcRect.Width = (int)(dstWidth / magnification);
+                srcRect.Height = (int)(dstHeight / magnification);
+                if ((srcRect.X + srcRect.Width) > imageWidth)
+                    srcRect.X = imageWidth - srcRect.Width;
+                if ((srcRect.Y + srcRect.Height) > imageHeight)
+                    srcRect.Y = imageHeight - srcRect.Height;
+                Invalidate();
+            }
         }
 
         public void fitToWindow()

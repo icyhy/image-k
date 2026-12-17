@@ -52,6 +52,13 @@ namespace ImageK.Gui
         private static int count;
 
         private static bool centerOnScreen;
+        public static void centerNextImage() => centerOnScreen = true;
+        internal static bool consumeCenterNextImage()
+        {
+            bool v = centerOnScreen;
+            centerOnScreen = false;
+            return v;
+        }
         private static Point nextLocation;
         public static void setNextLocation(Point loc) => nextLocation = loc;
         public static void setNextLocation(int x, int y) => nextLocation = new Point(x, y);

@@ -115,6 +115,44 @@ namespace ImageK.Plugin
             return str;
         }
 
+        /** Converts a Color into a string ("Red", "Green", "#aa55ff", etc.).
+         *  If color is Empty or transparent, returns "None". */
+        public static string colorToString2(Color color)
+        {
+            if (color.IsEmpty || color.A == 0)
+                return "None";
+            string str = getColorName(color, null, true);
+            if (str == null)
+                str = "#" + getHexString(color);
+            return str;
+        }
+
+        /** Returns the capitalized list of standard color names. */
+        public static string[] getColors()
+        {
+            return getColors(null);
+        }
+
+        /** Returns the capitalized list of standard color names plus optional extra colors (with deduplication). */
+        public static string[] getColors(params string[] moreColors)
+        {
+            var list = new System.Collections.Generic.List<string>();
+            if (moreColors != null)
+            {
+                foreach (string s in moreColors)
+                {
+                    if (!string.IsNullOrEmpty(s) && !list.Contains(s))
+                        list.Add(s);
+                }
+            }
+            foreach (string s in colors2)
+            {
+                if (!list.Contains(s))
+                    list.Add(s);
+            }
+            return list.ToArray();
+        }
+
         /** Returns the 6-digit hex string such as "aa55ff" for opaque colors or
          *  8-digit like "80aa55ff" for other colors. */
         private static string getHexString(Color color)

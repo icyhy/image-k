@@ -693,115 +693,122 @@ namespace ImageK.Gui
         */
         protected FloatPolygon getInterpolatedPolygon(FloatPolygon p, double interval, bool smooth)
         {
-            throw new NotImplementedException();
-            // boolean allowToAdjust = interval < 0;
-            // interval = Math.abs(interval);
-            // boolean isLine = this.isLine();
-            // double length = p.getLength(isLine);
-            //
-            // int npoints = p.npoints;
-            // if (npoints < 2)
-            //     return p;
-            // if (Math.abs(interval) < 0.01)
-            // {
-            //     IJ.error("Interval must be >= 0.01");
-            //     return p;
-            // }
-            //
-            // if (!isLine)
-            // {//**append (and later remove) closing point to end of array
-            //     npoints++;
-            //     p.xpoints = java.util.Arrays.copyOf(p.xpoints, npoints);
-            //     p.xpoints[npoints - 1] = p.xpoints[0];
-            //     p.ypoints = java.util.Arrays.copyOf(p.ypoints, npoints);
-            //     p.ypoints[npoints - 1] = p.ypoints[0];
-            // }
-            // int npoints2 = (int)(10 + (length * 1.5) / interval);//allow some headroom
-            //
-            // double tryInterval = interval;
-            // double minDiff = 1e9;
-            // double bestInterval = 0;
-            // int srcPtr = 0;//index of source polygon
-            // int destPtr = 0;//index of destination polygon
-            // double[] destXArr = new double[npoints2];
-            // double[] destYArr = new double[npoints2];
-            // int nTrials = 50;
-            // int trial = 0;
-            // while (trial <= nTrials)
-            // {
-            //     destXArr[0] = p.xpoints[0];
-            //     destYArr[0] = p.ypoints[0];
-            //     srcPtr = 0;
-            //     destPtr = 0;
-            //     double xA = p.xpoints[0];//start of current segment
-            //     double yA = p.ypoints[0];
-            //
-            //     while (srcPtr < npoints - 1)
-            //     {//collect vertices
-            //         double xC = destXArr[destPtr];//center circle
-            //         double yC = destYArr[destPtr];
-            //         double xB = p.xpoints[srcPtr + 1];//end of current segment
-            //         double yB = p.ypoints[srcPtr + 1];
-            //         double[] intersections = lineCircleIntersection(xA, yA, xB, yB, xC, yC, tryInterval, true);
-            //         if (intersections.length >= 2)
-            //         {
-            //             xA = intersections[0];//only use first of two intersections
-            //             yA = intersections[1];
-            //             destPtr++;
-            //             destXArr[destPtr] = xA;
-            //             destYArr[destPtr] = yA;
-            //         }
-            //         else
-            //         {
-            //             srcPtr++;//no intersection found, pick next segment
-            //             xA = p.xpoints[srcPtr];
-            //             yA = p.ypoints[srcPtr];
-            //         }
-            //     }
-            //     destPtr++;
-            //     destXArr[destPtr] = p.xpoints[npoints - 1];
-            //     destYArr[destPtr] = p.ypoints[npoints - 1];
-            //     destPtr++;
-            //     if (!allowToAdjust)
-            //     {
-            //         if (isLine)
-            //             destPtr--;
-            //         break;
-            //     }
-            //
-            //     int nSegments = destPtr - 1;
-            //     double dx = destXArr[destPtr - 2] - destXArr[destPtr - 1];
-            //     double dy = destYArr[destPtr - 2] - destYArr[destPtr - 1];
-            //     double lastSeg = Math.sqrt(dx * dx + dy * dy);
-            //
-            //     double diff = lastSeg - tryInterval;//always <= 0
-            //     if (Math.abs(diff) < minDiff)
-            //     {
-            //         minDiff = Math.abs(diff);
-            //         bestInterval = tryInterval;
-            //     }
-            //     double feedBackFactor = 0.66;//factor <1: applying soft successive approximation
-            //     tryInterval = tryInterval + feedBackFactor * diff / nSegments;
-            //     //stop if tryInterval < 80% of interval, OR if last segment differs < 0.05 pixels
-            //     if ((tryInterval < 0.8 * interval || Math.abs(diff) < 0.05 || trial == nTrials - 1) && trial < nTrials)
-            //     {
-            //         trial = nTrials;//run one more loop with bestInterval to get best polygon
-            //         tryInterval = bestInterval;
-            //     }
-            //     else
-            //         trial++;
-            // }
-            // if (!isLine) //**remove closing point from end of array
-            //     destPtr--;
-            // float[] xPoints = new float[destPtr];
-            // float[] yPoints = new float[destPtr];
-            // for (int jj = 0; jj < destPtr; jj++)
-            // {
-            //     xPoints[jj] = (float)destXArr[jj];
-            //     yPoints[jj] = (float)destYArr[jj];
-            // }
-            // FloatPolygon fPoly = new FloatPolygon(xPoints, yPoints);
-            // return fPoly;
+            bool allowToAdjust = interval < 0;
+            interval = Math.Abs(interval);
+            bool isLine = this.isLine();
+            double length = p.getLength(isLine);
+
+            int npoints = p.npoints;
+            if (npoints < 2)
+                return p;
+            if (Math.Abs(interval) < 0.01)
+            {
+                IJ.error("Interval must be >= 0.01");
+                return p;
+            }
+
+            if (!isLine)
+            {
+                npoints++;
+                Array.Resize(ref p.xpoints, npoints);
+                p.xpoints[npoints - 1] = p.xpoints[0];
+                Array.Resize(ref p.ypoints, npoints);
+                p.ypoints[npoints - 1] = p.ypoints[0];
+            }
+            int npoints2 = Math.Max(4, (int)(10 + (length * 1.5) / interval));
+
+            double tryInterval = interval;
+            double minDiff = 1e9;
+            double bestInterval = tryInterval;
+            int srcPtr = 0;
+            int destPtr = 0;
+            double[] destXArr = new double[npoints2];
+            double[] destYArr = new double[npoints2];
+            int nTrials = 50;
+            int trial = 0;
+            while (trial <= nTrials)
+            {
+                destXArr[0] = p.xpoints[0];
+                destYArr[0] = p.ypoints[0];
+                srcPtr = 0;
+                destPtr = 0;
+                double xA = p.xpoints[0];
+                double yA = p.ypoints[0];
+
+                while (srcPtr < npoints - 1)
+                {
+                    double xC = destXArr[destPtr];
+                    double yC = destYArr[destPtr];
+                    double xB = p.xpoints[srcPtr + 1];
+                    double yB = p.ypoints[srcPtr + 1];
+                    double[] intersections = lineCircleIntersection(xA, yA, xB, yB, xC, yC, tryInterval, true);
+                    if (intersections.Length >= 2)
+                    {
+                        xA = intersections[0];
+                        yA = intersections[1];
+                        destPtr++;
+                        if (destPtr >= destXArr.Length)
+                        {
+                            Array.Resize(ref destXArr, destXArr.Length * 2);
+                            Array.Resize(ref destYArr, destYArr.Length * 2);
+                        }
+                        destXArr[destPtr] = xA;
+                        destYArr[destPtr] = yA;
+                    }
+                    else
+                    {
+                        srcPtr++;
+                        xA = p.xpoints[srcPtr];
+                        yA = p.ypoints[srcPtr];
+                    }
+                }
+                destPtr++;
+                if (destPtr >= destXArr.Length)
+                {
+                    Array.Resize(ref destXArr, destXArr.Length * 2);
+                    Array.Resize(ref destYArr, destYArr.Length * 2);
+                }
+                destXArr[destPtr] = p.xpoints[npoints - 1];
+                destYArr[destPtr] = p.ypoints[npoints - 1];
+                destPtr++;
+                if (!allowToAdjust)
+                {
+                    if (isLine)
+                        destPtr--;
+                    break;
+                }
+
+                int nSegments = Math.Max(1, destPtr - 1);
+                double dx = destXArr[destPtr - 2] - destXArr[destPtr - 1];
+                double dy = destYArr[destPtr - 2] - destYArr[destPtr - 1];
+                double lastSeg = Math.Sqrt(dx * dx + dy * dy);
+
+                double diff = lastSeg - tryInterval;
+                if (Math.Abs(diff) < minDiff)
+                {
+                    minDiff = Math.Abs(diff);
+                    bestInterval = tryInterval;
+                }
+                double feedBackFactor = 0.66;
+                tryInterval = Math.Max(0.01, tryInterval + feedBackFactor * diff / nSegments);
+                if ((tryInterval < 0.8 * interval || Math.Abs(diff) < 0.05 || trial == nTrials - 1) && trial < nTrials)
+                {
+                    trial = nTrials;
+                    tryInterval = bestInterval;
+                }
+                else
+                    trial++;
+            }
+            if (!isLine && destPtr > 0)
+                destPtr--;
+            float[] xPoints = new float[destPtr];
+            float[] yPoints = new float[destPtr];
+            for (int jj = 0; jj < destPtr; jj++)
+            {
+                xPoints[jj] = (float)destXArr[jj];
+                yPoints[jj] = (float)destYArr[jj];
+            }
+            return new FloatPolygon(xPoints, yPoints);
         }
 
         /** Returns the coordinates of the pixels inside this ROI as an array of Points.
@@ -1710,10 +1717,8 @@ namespace ImageK.Gui
                 contains = x >= bounds.X && y >= bounds.Y && x < bounds.X + bounds.Width && y < bounds.Y + bounds.Height;
             if (cornerDiameter == 0 || contains == false)
                 return contains;
-            //todo:
-            throw new NotImplementedException();
-            // RoundRectangle2D rr = new RoundRectangle2D.Double(this.x, this.y, width, height, cornerDiameter, cornerDiameter);
-            // return rr.contains(x, y);
+            RoundRectangle2D rr = new RoundRectangle2D.Double(this.x, this.y, width, height, cornerDiameter, cornerDiameter);
+            return rr.contains(x, y);
         }
 
         /** Returns the inverted roi, or null if this is not an area roi or cannot be converted to a ShapeRoi.
@@ -1933,9 +1938,7 @@ namespace ImageK.Gui
         {
             if (cornerDiameter > 0)
             {
-                //todo:
-                // return (new ShapeRoi(new RoundRectangle2D.Float(x, y, width, height, cornerDiameter, cornerDiameter))).getMask();
-                throw new NotImplementedException();
+                return (new ShapeRoi(new RoundRectangle2D.Double(x, y, width, height, cornerDiameter, cornerDiameter))).getMask();
             }
             else
                 return null;
@@ -2135,8 +2138,7 @@ namespace ImageK.Gui
 
                 if (glasbeyLut != null)
                 {
-                    throw new NotImplementedException();
-                    // color = new Color(glasbeyLut.getRGB(group));
+                    color = Color.FromArgb(glasbeyLut.getRGB(group));
                 }
                     
             }
@@ -2378,18 +2380,16 @@ namespace ImageK.Gui
 
         protected BasicStroke getScaledStroke()
         {
-            throw new NotImplementedException();
-            // if (ic==null || usingDefaultStroke || !scaleStrokeWidth)
-            //     return stroke;
-            // double mag = ic.getMagnification();
-            // if (mag!=1.0)
-            // {
-            //     float width = (float)(stroke.getLineWidth()*mag);
-            //     //return new BasicStroke(width, BasicStroke.CAP_BUTT, BasicStroke.JOIN_BEVEL);
-            //     return new BasicStroke(width, stroke.getEndCap(), stroke.getLineJoin(), stroke.getMiterLimit(), stroke.getDashArray(), stroke.getDashPhase());
-            // }
-            // else
-            //     return stroke;
+            if (ic == null || usingDefaultStroke || !scaleStrokeWidth)
+                return stroke;
+            double mag = ic.getMagnification();
+            if (mag != 1.0)
+            {
+                float width = (float)(stroke.getLineWidth() * mag);
+                return new BasicStroke(width, stroke.getEndCap(), stroke.getLineJoin(), stroke.getMiterLimit(), stroke.getDashArray(), stroke.getDashPhase());
+            }
+            else
+                return stroke;
         }
 
         /** Returns the name of this ROI, or null. */
@@ -3364,7 +3364,7 @@ namespace ImageK.Gui
 
             public void remove()
             {
-                throw new NotImplementedException();
+                throw new NotSupportedException("RoiPoints iterator does not support remove.");
             }
 
             // finds the next element (from start), sets next
@@ -3388,7 +3388,11 @@ namespace ImageK.Gui
 
             public IEnumerator<Point> GetEnumerator()
             {
-                throw new NotImplementedException();
+                for (int i = 0; i < n; i++)
+                {
+                    if (mask == null || mask.get(i) != 0)
+                        yield return new Point(xbase + (i % bounds.Width), ybase + (i / bounds.Width));
+                }
             }
 
             IEnumerator IEnumerable.GetEnumerator()

@@ -47,15 +47,26 @@ namespace ImageK.Java
             if (rhs.isEmpty())
                 return;
 
-            Rectangle2D.Double b = rhs.requireRectangle("add");
+            Rectangle2D.Double b = rhs.rectangle;
+            if (b == null)
+            {
+                applyGeneralBoolean(rhs, ShapeGeometryHelper.BooleanOp.Add);
+                return;
+            }
             if (outerRectangle != null)
             {
                 if (tryFillHole(b))
                     return;
-                throw unsupported("add");
+                applyGeneralBoolean(rhs, ShapeGeometryHelper.BooleanOp.Add);
+                return;
             }
 
-            Rectangle2D.Double a = requireRectangle("add");
+            Rectangle2D.Double a = rectangle;
+            if (a == null)
+            {
+                applyGeneralBoolean(rhs, ShapeGeometryHelper.BooleanOp.Add);
+                return;
+            }
             if (tryMergeRectanglesForUnion(a, b, out Rectangle2D.Double merged))
             {
                 setToRectangle(merged);
@@ -97,7 +108,7 @@ namespace ImageK.Java
                 return;
             }
 
-            throw unsupported("add");
+            applyGeneralBoolean(rhs, ShapeGeometryHelper.BooleanOp.Add);
         }
 
         public void intersect(Area rhs)
@@ -108,7 +119,12 @@ namespace ImageK.Java
                 return;
             }
 
-            Rectangle2D.Double b = rhs.requireRectangle("intersect");
+            Rectangle2D.Double b = rhs.rectangle;
+            if (b == null)
+            {
+                applyGeneralBoolean(rhs, ShapeGeometryHelper.BooleanOp.Intersect);
+                return;
+            }
             if (outerRectangle != null)
             {
                 if (!tryIntersection(outerRectangle, b, out Rectangle2D.Double clipped))
@@ -171,10 +187,16 @@ namespace ImageK.Java
                     return;
                 }
 
-                throw unsupported("intersect");
+                applyGeneralBoolean(rhs, ShapeGeometryHelper.BooleanOp.Intersect);
+                return;
             }
 
-            Rectangle2D.Double a = requireRectangle("intersect");
+            Rectangle2D.Double a = rectangle;
+            if (a == null)
+            {
+                applyGeneralBoolean(rhs, ShapeGeometryHelper.BooleanOp.Intersect);
+                return;
+            }
             if (!tryIntersection(a, b, out Rectangle2D.Double intersection))
                 setToEmpty();
             else
@@ -191,7 +213,12 @@ namespace ImageK.Java
             if (rhs.isEmpty())
                 return;
 
-            Rectangle2D.Double b = rhs.requireRectangle("exclusiveOr");
+            Rectangle2D.Double b = rhs.rectangle;
+            if (b == null)
+            {
+                applyGeneralBoolean(rhs, ShapeGeometryHelper.BooleanOp.ExclusiveOr);
+                return;
+            }
             if (outerRectangle != null)
             {
                 if (sameRectangle(outerRectangle, b))
@@ -201,10 +228,14 @@ namespace ImageK.Java
                         setToRectangle(holes[0]);
                         return;
                     }
-                    throw unsupported("exclusiveOr");
+                    applyGeneralBoolean(rhs, ShapeGeometryHelper.BooleanOp.ExclusiveOr);
+                    return;
                 }
                 if (!tryIntersection(outerRectangle, b, out _))
-                    throw unsupported("exclusiveOr");
+                {
+                    applyGeneralBoolean(rhs, ShapeGeometryHelper.BooleanOp.ExclusiveOr);
+                    return;
+                }
                 if (!contains(outerRectangle, b))
                 {
                     if (tryExclusiveOrCrossingOuterRectangle(b, out List<PointF>[] crossingFigures))
@@ -212,7 +243,8 @@ namespace ImageK.Java
                         setToFigures(crossingFigures);
                         return;
                     }
-                    throw unsupported("exclusiveOr");
+                    applyGeneralBoolean(rhs, ShapeGeometryHelper.BooleanOp.ExclusiveOr);
+                    return;
                 }
                 if (tryFillHole(b))
                     return;
@@ -362,13 +394,21 @@ namespace ImageK.Java
                     return;
                 }
                 if (intersectsAnyHole(b))
-                    throw unsupported("exclusiveOr");
+                {
+                    applyGeneralBoolean(rhs, ShapeGeometryHelper.BooleanOp.ExclusiveOr);
+                    return;
+                }
 
                 addHole(b);
                 return;
             }
 
-            Rectangle2D.Double a = requireRectangle("exclusiveOr");
+            Rectangle2D.Double a = rectangle;
+            if (a == null)
+            {
+                applyGeneralBoolean(rhs, ShapeGeometryHelper.BooleanOp.ExclusiveOr);
+                return;
+            }
             if (contains(a, b) && contains(b, a))
             {
                 setToEmpty();
@@ -415,7 +455,7 @@ namespace ImageK.Java
                 return;
             }
 
-            throw unsupported("exclusiveOr");
+            applyGeneralBoolean(rhs, ShapeGeometryHelper.BooleanOp.ExclusiveOr);
         }
 
         public void subtract(Area rhs)
@@ -423,18 +463,31 @@ namespace ImageK.Java
             if (isEmpty() || rhs.isEmpty())
                 return;
 
-            Rectangle2D.Double b = rhs.requireRectangle("subtract");
+            Rectangle2D.Double b = rhs.rectangle;
+            if (b == null)
+            {
+                applyGeneralBoolean(rhs, ShapeGeometryHelper.BooleanOp.Subtract);
+                return;
+            }
             if (outerRectangle != null)
             {
                 if (!tryIntersection(outerRectangle, b, out _))
                     return;
                 if (!contains(outerRectangle, b))
-                    throw unsupported("subtract");
+                {
+                    applyGeneralBoolean(rhs, ShapeGeometryHelper.BooleanOp.Subtract);
+                    return;
+                }
                 addHole(b);
                 return;
             }
 
-            Rectangle2D.Double a = requireRectangle("subtract");
+            Rectangle2D.Double a = rectangle;
+            if (a == null)
+            {
+                applyGeneralBoolean(rhs, ShapeGeometryHelper.BooleanOp.Subtract);
+                return;
+            }
             if (!tryIntersection(a, b, out _))
                 return;
             if (contains(b, a))
@@ -468,7 +521,7 @@ namespace ImageK.Java
                 return;
             }
 
-            throw unsupported("subtract");
+            applyGeneralBoolean(rhs, ShapeGeometryHelper.BooleanOp.Subtract);
         }
 
         public Area createTranslated(double dx, double dy)
@@ -618,7 +671,15 @@ namespace ImageK.Java
 
         private void loadLinearPath(Shape shape)
         {
-            PathIterator iterator = shape.getPathIterator();
+            loadPath(shape, flattenCurves: false);
+        }
+
+        private void loadPath(Shape shape, bool flattenCurves)
+        {
+            figures.Clear();
+            PathIterator iterator = flattenCurves
+                ? new FlatteningPathIterator(shape.getPathIterator(), 0.25)
+                : shape.getPathIterator();
             float[] coords = new float[6];
             List<PointF> current = null;
             while (!iterator.isDone())
@@ -641,8 +702,16 @@ namespace ImageK.Java
                             figures.Add(current);
                         current = null;
                         break;
+                    case PathIterator.SEG_QUADTO:
+                    case PathIterator.SEG_CUBICTO:
+                        if (!flattenCurves)
+                        {
+                            loadPath(shape, flattenCurves: true);
+                            return;
+                        }
+                        throw new ArgumentException($"Unexpected curved segment type {segmentType} after flattening.");
                     default:
-                        throw new NotImplementedException($"Area only supports linear paths in this migration slice, got segment type {segmentType}.");
+                        throw new ArgumentException($"Unsupported path segment type {segmentType}.");
                 }
                 iterator.next();
             }
@@ -693,11 +762,37 @@ namespace ImageK.Java
             return figures.Count == 0;
         }
 
-        private Rectangle2D.Double requireRectangle(string operation)
+        private void applyGeneralBoolean(Area rhs, ShapeGeometryHelper.BooleanOp op)
         {
-            if (rectangle == null)
-                throw unsupported(operation);
-            return rectangle;
+            List<List<PointF>> loopsA = extractPolygonLoops();
+            List<List<PointF>> loopsB = rhs.extractPolygonLoops();
+            List<List<PointF>> result = ShapeGeometryHelper.ComputeBooleanPolygons(loopsA, loopsB, op);
+            if (result.Count == 0)
+            {
+                setToEmpty();
+                return;
+            }
+            setToFigures(result.ToArray());
+        }
+
+        private List<List<PointF>> extractPolygonLoops()
+        {
+            if (outerRectangle != null)
+            {
+                List<List<PointF>> loops = new(1 + holes.Count) { rectangleFigure(outerRectangle) };
+                foreach (Rectangle2D.Double hole in holes)
+                    loops.Add(holeFigure(hole));
+                return loops;
+            }
+            if (rectangle != null)
+                return new List<List<PointF>> { rectangleFigure(rectangle) };
+            List<List<PointF>> copy = new(figures.Count);
+            foreach (List<PointF> fig in figures)
+            {
+                if (fig.Count >= 3)
+                    copy.Add(new List<PointF>(fig));
+            }
+            return copy;
         }
 
         private void addHole(Rectangle2D.Double hole)
@@ -4245,10 +4340,7 @@ namespace ImageK.Java
             rebuildHoleFigures();
         }
 
-        private static NotImplementedException unsupported(string operation)
-        {
-            return new NotImplementedException($"Area.{operation} only supports rectangle operands in this migration slice.");
-        }
+        // Boolean fast paths fall back to applyGeneralBoolean for general polygons and multi-hole paths.
 
         private static bool tryIntersection(Rectangle2D.Double a, Rectangle2D.Double b, out Rectangle2D.Double intersection)
         {

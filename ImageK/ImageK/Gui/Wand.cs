@@ -104,7 +104,7 @@ namespace ImageK.Gui
                 return;
             if (fpixels != null && float.IsNaN(getPixel(startX, startY)))
                 return;
-            // shortcut: WandToolOptions dialog not ported yet, omit WandToolOptions.setStart when interactive options dialog is added
+            Plugin.WandToolOptions.setStart(startX, startY);
             exactPixelValue = tolerance == 0.0;
             bool thresholdMode = (mode & THRESHOLDED_MODE) != 0;
             bool legacyMode = (mode & LEGACY_MODE) != 0 && tolerance == 0.0;

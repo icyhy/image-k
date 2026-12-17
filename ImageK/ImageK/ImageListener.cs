@@ -19,7 +19,7 @@ namespace ImageK
 
         public void imageUpdated(ImagePlus imp);
 
-        //default void imageSaved(ImagePlus imp) { }
+        public void imageSaved(ImagePlus imp) { }
 
     }
 }

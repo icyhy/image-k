@@ -75,53 +75,54 @@ namespace ImageK.Gui
 		    }
 	    }
 
-	    void addCircle(ImagePlus img, int x, int y, int width)
+	    private int cachedWidth = -1;
+
+	    internal void addCircle(ImagePlus img, int x, int y, int width)
 	    {
-            throw new NotImplementedException();
-			// Roi roi = img.getRoi();
-		 //    Roi roi2 = roi;
-		 //    if (roi2 != null)
-		 //    {
-			//     if (!(roi2 is ShapeRoi))
-			// 	    roi2 = new ShapeRoi(roi2);
-			//     ((ShapeRoi)roi2).or(getCircularRoi(x, y, width));
-			//     roi2.copyAttributes(roi);
-		 //    }
-		 //    else
-			//     roi2 = new OvalRoi(x - width / 2, y - width / 2, width, width);
-		 //    img.setRoi(roi2);
+		    Roi roi = img.getRoi();
+		    Roi roi2 = roi;
+		    if (roi2 != null)
+		    {
+			    if (!(roi2 is ShapeRoi))
+				    roi2 = new ShapeRoi(roi2);
+			    ((ShapeRoi)roi2).or(getCircularRoi(x, y, width));
+			    roi2.copyAttributes(roi);
+		    }
+		    else
+			    roi2 = new OvalRoi(x - width / 2, y - width / 2, width, width);
+		    img.setRoi(roi2);
 	    }
 
-	    void subtractCircle(ImagePlus img, int x, int y, int width)
+	    internal void subtractCircle(ImagePlus img, int x, int y, int width)
 	    {
-            throw new NotImplementedException();
-			// Roi roi = img.getRoi();
-		 //    Roi roi2 = roi;
-		 //    if (roi2 != null)
-		 //    {
-			//     if (!(roi2 is ShapeRoi))
-			//     roi2 = new ShapeRoi(roi2);
-			//     ((ShapeRoi)roi2).not(getCircularRoi(x, y, width));
-			//     roi2.copyAttributes(roi);
-			//     img.setRoi(roi2);
-		 //    }
+		    Roi roi = img.getRoi();
+		    Roi roi2 = roi;
+		    if (roi2 != null)
+		    {
+			    if (!(roi2 is ShapeRoi))
+				    roi2 = new ShapeRoi(roi2);
+			    ((ShapeRoi)roi2).not(getCircularRoi(x, y, width));
+			    roi2.copyAttributes(roi);
+			    img.setRoi(roi2);
+		    }
 	    }
 
-
-	    ShapeRoi getCircularRoi(int x, int y, int width)
-        {
-            throw new NotImplementedException();
-            // if (poly == null)
-            // {
-            //  Roi roi = new OvalRoi(x - width / 2, y - width / 2, width, width);
-            //  poly = roi.getPolygon();
-            //  for (int i = 0; i < poly.npoints; i++)
-            //  {
-            //   poly.xpoints[i] -= x;
-            //   poly.ypoints[i] -= y;
-            //  }
-            // }
-            // return new ShapeRoi(x, y, poly);
-        }
+	    internal ShapeRoi getCircularRoi(int x, int y, int width)
+	    {
+		    if (poly == null || cachedWidth != width)
+		    {
+			    Roi roi = new OvalRoi(x - width / 2, y - width / 2, width, width);
+			    poly = roi.getPolygon();
+			    for (int i = 0; i < poly.npoints; i++)
+			    {
+				    poly.xpoints[i] -= x;
+				    poly.ypoints[i] -= y;
+			    }
+			    cachedWidth = width;
+		    }
+		    Polygon shifted = new Polygon(poly.xpoints, poly.ypoints, poly.npoints);
+		    shifted.translate(x, y);
+		    return new ShapeRoi(shifted);
+	    }
     }
 }

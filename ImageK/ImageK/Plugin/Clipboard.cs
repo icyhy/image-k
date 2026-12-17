@@ -216,7 +216,7 @@ namespace ImageK.Plugin
      //    public Object getTransferData(DataFlavor flavor)
      //    {
 		   //  if (!isDataFlavorSupported(flavor))
-			  //   throw new NotImplementedException(flavor);
+			  //   throw new NotSupportedException(flavor.ToString());
      //        ImagePlus imp = gImp!=null ? gImp : WindowManager.getCurrentImage();
 		   //  if (imp==null)
 			  //   return null;

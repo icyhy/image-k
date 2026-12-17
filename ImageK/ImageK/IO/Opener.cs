@@ -248,10 +248,75 @@ namespace ImageK.IO
         /// ImagePlus object if successful.
         /// @see ij.IJ#openImage(String)
         /// </summary>
+        public static Func<string, byte[]?>? UrlDownloaderOverride;
+
         public ImagePlus OpenURL(string url)
         {
-            //todo:
-            return null;
+            if (string.IsNullOrWhiteSpace(url))
+                return null;
+            url = url.Trim();
+            if (url.StartsWith("file:/", StringComparison.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    var uri = new Uri(url);
+                    if (uri.IsFile)
+                        return openImage(uri.LocalPath);
+                }
+                catch
+                {
+                    string fallbackPath = url.Replace("file:///", "").Replace("file://", "").Replace("file:/", "");
+                    return openImage(fallbackPath);
+                }
+            }
+
+            try
+            {
+                byte[]? data = null;
+                if (UrlDownloaderOverride != null)
+                {
+                    data = UrlDownloaderOverride(url);
+                }
+                else
+                {
+                    using var client = new System.Net.Http.HttpClient();
+                    data = client.GetByteArrayAsync(url).GetAwaiter().GetResult();
+                }
+
+                if (data == null || data.Length == 0)
+                    return null;
+
+                Uri uri = new Uri(url);
+                string fileName = Path.GetFileName(uri.LocalPath);
+                if (string.IsNullOrEmpty(fileName))
+                    fileName = "image";
+                string ext = Path.GetExtension(fileName);
+                string tempPath = Path.Combine(Path.GetTempPath(), "imagek_" + Guid.NewGuid().ToString("N") + ext);
+                try
+                {
+                    File.WriteAllBytes(tempPath, data);
+                    ImagePlus imp = openImage(tempPath);
+                    if (imp != null)
+                    {
+                        imp.setTitle(fileName);
+                        FileInfo fi = imp.getOriginalFileInfo() ?? new FileInfo();
+                        fi.url = url;
+                        fi.fileName = fileName;
+                        imp.setFileInfo(fi);
+                    }
+                    return imp;
+                }
+                finally
+                {
+                    if (File.Exists(tempPath))
+                        File.Delete(tempPath);
+                }
+            }
+            catch (Exception e)
+            {
+                IJ.log("Opener.OpenURL: " + e.Message);
+                return null;
+            }
         }
 
         public static string MakeFullPath(string path)
@@ -324,22 +389,28 @@ namespace ImageK.IO
                     imp = openTiff(directory, name);
                     return imp;
 
-                //todo:其他类型
-                // case DICOM:
-                // case TIFF_AND_DICOM:
-                //     imp = (ImagePlus)IJ.runPlugIn("ij.plugin.DICOM", path);
-                //     if (imp.getWidth() != 0) return imp; else return null;
-                // case FITS:
-                //     imp = (ImagePlus)IJ.runPlugIn("ij.plugin.FITS_Reader", path);
-                //     if (imp.getWidth() != 0) return imp; else return null;
+                case DICOM:
+                case TIFF_AND_DICOM:
+                    imp = (ImagePlus)IJ.runPlugIn("ImageK.Plugin.DICOM", path);
+                    if (imp != null && imp.getWidth() != 0) return imp; else return null;
+                case FITS:
+                    imp = (ImagePlus)IJ.runPlugIn("ImageK.Plugin.FITS_Reader", path);
+                    if (imp != null && imp.getWidth() != 0) return imp; else return null;
+                case AVI:
+                    imp = Plugin.AVI_Reader.open(path, false);
+                    if (imp != null && imp.getWidth() != 0) return imp; else return null;
                 case PGM:
                     imp = (ImagePlus)IJ.runPlugIn("ImageK.Plugin.PGM_Reader", path);
                     if (imp != null && imp.getWidth() != 0)
                         return imp;
                     else
                         return null;
-                case JPEG:
                 case GIF:
+                    imp = (ImagePlus)IJ.runPlugIn("ImageK.Plugin.GIF_Reader", path);
+                    if (imp != null && imp.getWidth() != 0) return imp;
+                    imp = openJpegOrGif(directory, name);
+                    if (imp != null && imp.getWidth() != 0) return imp; else return null;
+                case JPEG:
                     imp = openJpegOrGif(directory, name);
                     if (imp != null && imp.getWidth() != 0) return imp; else return null;
                 case PNG:
@@ -494,22 +565,20 @@ namespace ImageK.IO
 
         private ImagePlus openCachedImage(String url)
         {
-            //todo:
-            throw new NotImplementedException();
-            // if (url==null || !url.Contains("/images"))
-            //     return null;
-            // String ijDir = IJ.getDirectory("imagej");
-            // if (ijDir==null)
-            //     return null;
-            // int slash = url.LastIndexOf('/');
-            // // File file = new File());
-            //
-            // System.IO.FileInfo file = new System.IO.FileInfo(Path.Combine(ijDir + "samples", url.Substring(slash + 1)));
-            // if (!file.Exists)
-            //     return null;
-            // if (url.EndsWith(".gif"))  // ij.plugin.GIF_Reader does not correctly handle inverting LUTs
-            //     return openJpegOrGif(file.getParent()+File.separator, file.getName());
-            // return IJ.openImage(file.getPath());
+            if (url == null || !url.Contains("/images"))
+                return null;
+            String ijDir = IJ.getDirectory("imagej");
+            if (ijDir == null)
+                return null;
+            int slash = url.LastIndexOf('/');
+            if (slash < 0 || slash + 1 >= url.Length)
+                return null;
+            System.IO.FileInfo file = new System.IO.FileInfo(Path.Combine(ijDir, "samples", url.Substring(slash + 1)));
+            if (!file.Exists)
+                return null;
+            if (url.EndsWith(".gif", StringComparison.OrdinalIgnoreCase))
+                return openJpegOrGif(file.DirectoryName + Path.DirectorySeparatorChar, file.Name);
+            return IJ.openImage(file.FullName);
         }
 
         /** Used by open() and IJ.open() to open text URLs. */
@@ -802,13 +871,27 @@ namespace ImageK.IO
         /** Converts the specified RGB image to 8-bits if the 3 channels are identical. */
         public static void convertGrayJpegTo8Bits(ImagePlus imp)
         {
-            //todo:
-            // ImageProcessor ip = imp.getProcessor();
-            // if (ip.getBitDepth()==24 && ip.isGrayscale())
-            // {
-            //     IJ.ShowStatus("Converting to 8-bit grayscale");
-            //     new ImageConverter(imp).convertToGray8();
-            // }
+            if (imp == null) return;
+            if (imp.getStackSize() == 1)
+            {
+                ImageProcessor ip = imp.getProcessor();
+                if (ip is ColorProcessor cp && cp.isGrayscale())
+                {
+                    IJ.ShowStatus("Converting to 8-bit grayscale");
+                    new Process.ImageConverter(imp).convertToGray8();
+                }
+            }
+            else if (imp.getBitDepth() == 24)
+            {
+                ImageStack stack = imp.getStack();
+                for (int i = 1; i <= stack.getSize(); i++)
+                {
+                    if (stack.getProcessor(i) is not ColorProcessor cp || !cp.isGrayscale())
+                        return;
+                }
+                IJ.ShowStatus("Converting to 8-bit grayscale");
+                new StackConverter(imp).convertToGray8();
+            }
         }
 
         /** Are all the images in this file the same size and type? */
@@ -1132,21 +1215,43 @@ namespace ImageK.IO
                 return imp;
         }
 
+        public ImagePlus deserialize(byte[] bytes)
+        {
+            if (bytes == null || bytes.Length == 0)
+                return null;
+            string tempDir = Path.Combine(Path.GetTempPath(), "imagek_roi_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tempDir);
+            string tempName = "Untitled.tif";
+            string tempPath = Path.Combine(tempDir, tempName);
+            try
+            {
+                File.WriteAllBytes(tempPath, bytes);
+                return openTiff(tempDir + Path.DirectorySeparatorChar, tempName);
+            }
+            catch
+            {
+                return null;
+            }
+            finally
+            {
+                try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true); } catch { }
+            }
+        }
+
         private ImagePlus openFFT(ImagePlus imp)
         {
-            throw new NotImplementedException();
-            // ImageProcessor ip = imp.getProcessor();
-            // FHT fht = new FHT(ip, true);
-            // ImageProcessor ps = fht.getPowerSpectrum();
-            // ImagePlus imp2 = new ImagePlus(imp.getTitle(), ps);
-            // imp2.setProperty("FHT", fht);
-            // imp2.setProperty("Info", imp.getInfoProperty());
-            // fht.originalWidth = (int)imp2.getNumericProperty("width");
-            // fht.originalHeight = (int)imp2.getNumericProperty("height");
-            // fht.originalBitDepth = (int)imp2.getNumericProperty("bitdepth");
-            // fht.originalColorModel = ip.getColorModel();
-            // imp2.setCalibration(imp.getCalibration());
-            // return imp2;
+            ImageProcessor ip = imp.getProcessor();
+            FHT fht = new FHT(ip, true);
+            ImageProcessor ps = fht.getPowerSpectrum();
+            ImagePlus imp2 = new ImagePlus(imp.getTitle(), ps);
+            imp2.setProperty("FHT", fht);
+            imp2.setProperty("Info", imp.getInfoProperty());
+            fht.originalWidth = (int)imp2.getNumericProperty("width");
+            fht.originalHeight = (int)imp2.getNumericProperty("height");
+            fht.originalBitDepth = (int)imp2.getNumericProperty("bitdepth");
+            fht.originalColorModel = ip.getColorModel();
+            imp2.setCalibration(imp.getCalibration());
+            return imp2;
         }
 
         /** Attempts to open the specified ROI, returning null if unsuccessful. */

@@ -375,7 +375,7 @@ namespace ImageK.Gui
 	    /** Returns this OvalRoi as a Polygon that outlines the mask.
 	     *  @param absoluteCoordinates determines whether to use image pixel coordinates
 	     *         instead of coordinates relative to roi origin. */
-	    Polygon getPolygon(bool absoluteCoordinates)
+	    internal Polygon getPolygon(bool absoluteCoordinates)
         {
             ImageProcessor mask = getMask();
             Wand wand = new Wand(mask);

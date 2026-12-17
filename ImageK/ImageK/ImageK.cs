@@ -3,6 +3,8 @@ using System.Collections;
 using System.ComponentModel;
 using ImageK.Gui;
 using ImageK.IO;
+using ImageK.Macros;
+using ImageK.Plugin;
 using ImageK.Plugin.Frame;
 using ImageK.Text;
 using static System.Windows.Forms.VisualStyles.VisualStyleElement;
@@ -76,6 +78,24 @@ namespace ImageK
             progressBar.Width = 100;
             MainStatusStrip.Items.Add(progressBar);
             MainStatusStrip.LayoutStyle = ToolStripLayoutStyle.HorizontalStackWithOverflow;
+            AllowDrop = true;
+            new DragAndDrop().attachDropTarget(this);
+        }
+
+        public static int getPort() => port;
+        public static void setPort(int p) => port = p;
+        public static string[]? getArgs() => arguments;
+        public static void setArgs(string[]? args) => arguments = args;
+        public static string? getCommandName() => commandName;
+        public static bool isBatchMode() => batchMode;
+        public StatusStrip getStatusBar() => MainStatusStrip;
+        public ToolBar getToolBar() => toolbar;
+
+        public void doCommand(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return;
+            commandName = name;
+            new Executer(name, null);
         }
 
 
@@ -151,182 +171,214 @@ namespace ImageK
         }
         public void OnKeyPress(object? sender, KeyEventArgs e)
         {
-			if (e.Handled)
-				return;
+            if (e.Handled)
+                return;
             Keys keyCode = e.KeyCode;
-			IJ.setKeyDown(keyCode);
-			hotkey = false;
-			if (keyCode == Keys.Control|| keyCode == Keys.Shift)
-				return;
-			//todo:
-			// char keyChar = e.getKeyChar();
-			// int flags = e.getModifiers();
-			// if (IJ.debugMode) IJ.log("keyPressed: code=" + keyCode + " (" + KeyEvent.getKeyText(keyCode)
-			// 	+ "), char=\"" + keyChar + "\" (" + (int)keyChar + "), flags="
-			// 	+ KeyEvent.getKeyModifiersText(flags));
-			// bool shift = (flags & KeyEvent.SHIFT_MASK) != 0;
-			// bool control = (flags & KeyEvent.CTRL_MASK) != 0;
-			// bool alt = (flags & KeyEvent.ALT_MASK) != 0;
-			// bool meta = (flags & KeyEvent.META_MASK) != 0;
-			// if (keyCode == KeyEvent.VK_H && meta && IJ.isMacOSX())
-			// 	return; // Allow macOS to run ImageJ>Hide ImageJ command
-			// string cmd = null;
-			// ImagePlus imp = WindowManager.getCurrentImage();
-			// boolean isStack = (imp != null) && (imp.getStackSize() > 1);
-			//
-			// if (imp != null && !meta && ((keyChar >= 32 && keyChar <= 255) || keyChar == '\b' || keyChar == '\n'))
-			// {
-			// 	Roi roi = imp.getRoi();
-			// 	if (roi != null && roi is TextRoi) {
-			// 		if (imp.getOverlay() != null && (control || alt || meta)
-			// 		&& (keyCode == KeyEvent.VK_BACK_SPACE || keyCode == KeyEvent.VK_DELETE))
-			// 		{
-			// 			if (deleteOverlayRoi(imp))
-			// 				return;
-			// 		}
-			// 		if ((flags & KeyEvent.META_MASK) != 0 && IJ.isMacOSX())
-			// 			return;
-			// 		if (alt)
-			// 		{
-			// 			switch (keyChar)
-			// 			{
-			// 				case 'u': case 'm': keyChar = IJ.micronSymbol; break;
-			// 				case 'A': keyChar = IJ.angstromSymbol; break;
-			// 				default:
-			// 			}
-			// 		}
-			// 		  ((TextRoi)roi).addChar(keyChar);
-			// 		return;
-			// 	}
-			// }
-			//
-			// // Handle one character macro shortcuts
-			// if (!control && !meta)
-			// {
-			// 	Hashtable macroShortcuts = Menus.getMacroShortcuts();
-			// 	if (macroShortcuts.size() > 0)
-			// 	{
-			// 		if (shift)
-			// 			cmd = (String)macroShortcuts.get(Integer.valueOf(keyCode + 200));
-			// 		else
-			// 			cmd = (String)macroShortcuts.get(Integer.valueOf(keyCode));
-			// 		if (cmd != null)
-			// 		{
-			// 			commandName = cmd;
-			// 			MacroInstaller.runMacroShortcut(cmd);
-			// 			return;
-			// 		}
-			// 	}
-			// }
-			//
-			// if (keyCode == KeyEvent.VK_SEPARATOR)
-			// 	keyCode = KeyEvent.VK_DECIMAL;
-			// boolean functionKey = keyCode >= KeyEvent.VK_F1 && keyCode <= KeyEvent.VK_F12;
-			// boolean numPad = keyCode == KeyEvent.VK_DIVIDE || keyCode == KeyEvent.VK_MULTIPLY
-			// 	|| keyCode == KeyEvent.VK_DECIMAL
-			// 	|| (keyCode >= KeyEvent.VK_NUMPAD0 && keyCode <= KeyEvent.VK_NUMPAD9);
-			// if ((!Prefs.requireControlKey || control || meta || functionKey || numPad) && keyChar != '+')
-			// {
-			// 	Hashtable shortcuts = Menus.getShortcuts();
-			// 	if (shift && !functionKey)
-			// 		cmd = (String)shortcuts.get(Integer.valueOf(keyCode + 200));
-			// 	else
-			// 		cmd = (String)shortcuts.get(Integer.valueOf(keyCode));
-			// }
-			//
-			// if (cmd == null)
-			// {
-			// 	switch (keyChar)
-			// 	{
-			// 		case '<': case ',': if (isStack) cmd = "Previous Slice [<]"; break;
-			// 		case '>': case '.': case ';': if (isStack) cmd = "Next Slice [>]"; break;
-			// 		case '+': case '=': cmd = "In [+]"; break;
-			// 		case '-': cmd = "Out [-]"; break;
-			// 		case '/': cmd = "Reslice [/]..."; break;
-			// 		default:
-			// 	}
-			// }
-			//
-			// if (cmd == null)
-			// {
-			// 	switch (keyCode)
-			// 	{
-			// 		case KeyEvent.VK_TAB: WindowManager.putBehind(); return;
-			// 		case KeyEvent.VK_BACK_SPACE:
-			// 		case KeyEvent.VK_DELETE:
-			// 			if (!(shift || control || alt || meta))
-			// 			{
-			// 				if (deleteOverlayRoi(imp))
-			// 					return;
-			// 				if (imp != null && imp.getOverlay() != null && imp == GelAnalyzer.getGelImage())
-			// 					return;
-			// 				cmd = "Clear";
-			// 				hotkey = true;
-			// 			}
-			// 			break;
-			// 		//case KeyEvent.VK_BACK_SLASH: cmd=IJ.altKeyDown()?"Animation Options...":"Start Animation"; break;
-			// 		case KeyEvent.VK_EQUALS: cmd = "In [+]"; break;
-			// 		case KeyEvent.VK_MINUS: cmd = "Out [-]"; break;
-			// 		case KeyEvent.VK_SLASH: case 0xbf: cmd = "Reslice [/]..."; break;
-			// 		case KeyEvent.VK_COMMA: case 0xbc: if (isStack) cmd = "Previous Slice [<]"; break;
-			// 		case KeyEvent.VK_PERIOD: case 0xbe: if (isStack) cmd = "Next Slice [>]"; break;
-			// 		case KeyEvent.VK_LEFT:
-			// 		case KeyEvent.VK_RIGHT:
-			// 		case KeyEvent.VK_UP:
-			// 		case KeyEvent.VK_DOWN: // arrow keys
-			// 			if (imp == null) return;
-			// 			Roi roi = imp.getRoi();
-			// 			if (shift && imp == Orthogonal_Views.getImage())
-			// 				return;
-			// 			if (IJ.isMacOSX() && IJ.isJava18())
-			// 			{
-			// 				RoiManager rm = RoiManager.getInstance();
-			// 				boolean rmActive = rm != null && rm == WindowManager.getActiveWindow();
-			// 				if (rmActive && (keyCode == KeyEvent.VK_DOWN || keyCode == KeyEvent.VK_UP))
-			// 					rm.repaint();
-			// 			}
-			// 			boolean stackKey = imp.getStackSize() > 1 && (roi == null || shift);
-			// 			boolean zoomKey = roi == null || shift || control;
-			// 			if (stackKey && keyCode == KeyEvent.VK_RIGHT)
-			// 				cmd = "Next Slice [>]";
-			// 			else if (stackKey && keyCode == KeyEvent.VK_LEFT)
-			// 				cmd = "Previous Slice [<]";
-			// 			else if (zoomKey && keyCode == KeyEvent.VK_DOWN && !ignoreArrowKeys(imp) && Toolbar.getToolId() < Toolbar.SPARE6)
-			// 				cmd = "Out [-]";
-			// 			else if (zoomKey && keyCode == KeyEvent.VK_UP && !ignoreArrowKeys(imp) && Toolbar.getToolId() < Toolbar.SPARE6)
-			// 				cmd = "In [+]";
-			// 			else if (roi != null)
-			// 			{
-			// 				if ((flags & KeyEvent.ALT_MASK) != 0 || (flags & KeyEvent.CTRL_MASK) != 0)
-			// 					roi.nudgeCorner(keyCode);
-			// 				else
-			// 					roi.nudge(keyCode);
-			// 				return;
-			// 			}
-			// 			break;
-			// 		case KeyEvent.VK_ESCAPE:
-			// 			abortPluginOrMacro(imp);
-			// 			return;
-			// 		case KeyEvent.VK_ENTER: WindowManager.toFront(this); return;
-			// 		default: break;
-			// 	}
-			// }
-			//
-			// if (cmd != null && !cmd.Equals(""))
-			// {
-			// 	commandName = cmd;
-			// 	if (!control && !meta && (cmd.equals("Fill") || cmd.equals("Draw")))
-			// 		hotkey = true;
-			// 	if (cmd.charAt(0) == MacroInstaller.commandPrefix)
-			// 		MacroInstaller.runMacroShortcut(cmd);
-			// 	else
-			// 	{
-			// 		doCommand(cmd);
-			// 		keyPressedTime = System.currentTimeMillis();
-			// 		lastKeyCommand = cmd;
-			// 	}
-			// }
-		}
+            IJ.setKeyDown(keyCode);
+            hotkey = false;
+            if (keyCode == Keys.ControlKey || keyCode == Keys.ShiftKey || keyCode == Keys.Menu)
+                return;
+            char keyChar = keyCodeToChar(keyCode, e.Shift);
+            handleKeyCommand(keyCode, e.Shift, e.Control, e.Alt, keyChar, execute: true);
+        }
+
+        private static char keyCodeToChar(Keys keyCode, bool shift)
+        {
+            if (keyCode >= Keys.A && keyCode <= Keys.Z)
+            {
+                char c = (char)('a' + (keyCode - Keys.A));
+                return shift ? char.ToUpperInvariant(c) : c;
+            }
+            if (keyCode >= Keys.D0 && keyCode <= Keys.D9 && !shift)
+                return (char)('0' + (keyCode - Keys.D0));
+            return keyCode switch
+            {
+                Keys.Oemplus => shift ? '+' : '=',
+                Keys.Add => '+',
+                Keys.OemMinus or Keys.Subtract => '-',
+                Keys.Oemcomma => shift ? '<' : ',',
+                Keys.OemPeriod => shift ? '>' : '.',
+                Keys.OemQuestion or Keys.Divide => '/',
+                Keys.Back => '\b',
+                Keys.Return => '\n',
+                Keys.Space => ' ',
+                _ => '\0'
+            };
+        }
+
+        public string? handleKeyCommand(Keys keyCode, bool shift, bool control, bool alt, char keyChar = '\0', bool execute = true)
+        {
+            string? cmd = null;
+            ImagePlus imp = WindowManager.getCurrentImage();
+            bool isStack = imp != null && imp.getStackSize() > 1;
+
+            if (imp != null && ((keyChar >= 32 && keyChar <= 255) || keyChar == '\b' || keyChar == '\n'))
+            {
+                Roi roi = imp.getRoi();
+                if (roi is TextRoi tr)
+                {
+                    if (imp.getOverlay() != null && (control || alt) && (keyCode == Keys.Back || keyCode == Keys.Delete))
+                    {
+                        if (execute && deleteOverlayRoi(imp))
+                            return null;
+                    }
+                    char ch = keyChar;
+                    if (alt)
+                    {
+                        ch = ch switch
+                        {
+                            'u' or 'm' => IJ.micronSymbol,
+                            'A' => IJ.angstromSymbol,
+                            _ => ch
+                        };
+                    }
+                    if (execute) tr.addChar(ch);
+                    return null;
+                }
+            }
+
+            if (!control)
+            {
+                var macroShortcuts = Menus.getMacroShortcuts();
+                Keys lookup = shift ? (Keys)((int)keyCode + 200) : keyCode;
+                if (macroShortcuts != null && macroShortcuts.TryGetValue(lookup, out string? macroCmd) && macroCmd != null)
+                {
+                    commandName = macroCmd;
+                    if (execute) MacroInstaller.runMacroCommand(macroCmd);
+                    return macroCmd;
+                }
+            }
+
+            if (keyCode == Keys.Separator)
+                keyCode = Keys.Decimal;
+            bool functionKey = keyCode >= Keys.F1 && keyCode <= Keys.F12;
+            bool numPad = keyCode == Keys.Divide || keyCode == Keys.Multiply || keyCode == Keys.Decimal
+                || (keyCode >= Keys.NumPad0 && keyCode <= Keys.NumPad9);
+            if ((!Prefs.requireControlKey || control || functionKey || numPad) && keyChar != '+')
+            {
+                var shortcuts = Menus.getShortcuts();
+                Keys lookup = (shift && !functionKey) ? (Keys)((int)keyCode + 200) : keyCode;
+                if (shortcuts != null && shortcuts.TryGetValue(lookup, out string? sc))
+                    cmd = sc;
+            }
+
+            if (cmd == null)
+            {
+                cmd = keyChar switch
+                {
+                    '<' or ',' => isStack ? "Previous Slice [<]" : null,
+                    '>' or '.' or ';' => isStack ? "Next Slice [>]" : null,
+                    '+' or '=' => "In [+]",
+                    '-' => "Out [-]",
+                    '/' => "Reslice [/]...",
+                    _ => null
+                };
+            }
+
+            if (cmd == null)
+            {
+                switch (keyCode)
+                {
+                    case Keys.Tab:
+                        if (execute) WindowManager.putBehind();
+                        return "Window/Put Behind";
+                    case Keys.Back:
+                    case Keys.Delete:
+                        if (!(shift || control || alt))
+                        {
+                            if (execute && imp != null && deleteOverlayRoi(imp))
+                                return null;
+                            if (imp != null && imp.getOverlay() != null && imp == GelAnalyzer.getGelImage())
+                                return null;
+                            cmd = "Clear";
+                            hotkey = true;
+                        }
+                        break;
+                    case Keys.Oemplus: cmd = "In [+]"; break;
+                    case Keys.OemMinus: cmd = "Out [-]"; break;
+                    case Keys.OemQuestion: case Keys.Divide: cmd = "Reslice [/]..."; break;
+                    case Keys.Oemcomma: if (isStack) cmd = "Previous Slice [<]"; break;
+                    case Keys.OemPeriod: if (isStack) cmd = "Next Slice [>]"; break;
+                    case Keys.Left:
+                    case Keys.Right:
+                    case Keys.Up:
+                    case Keys.Down:
+                        if (imp == null) return null;
+                        Roi roi = imp.getRoi();
+                        if (shift && imp == Orthogonal_Views.getImage())
+                            return null;
+                        bool stackKey = imp.getStackSize() > 1 && (roi == null || shift);
+                        bool zoomKey = roi == null || shift || control;
+                        if (stackKey && keyCode == Keys.Right)
+                            cmd = "Next Slice [>]";
+                        else if (stackKey && keyCode == Keys.Left)
+                            cmd = "Previous Slice [<]";
+                        else if (zoomKey && keyCode == Keys.Down && ToolBar.getToolId() < ToolBar.SPARE6)
+                            cmd = "Out [-]";
+                        else if (zoomKey && keyCode == Keys.Up && ToolBar.getToolId() < ToolBar.SPARE6)
+                            cmd = "In [+]";
+                        else if (roi != null)
+                        {
+                            if (execute)
+                            {
+                                if (alt || control)
+                                    roi.nudgeCorner(keyCode);
+                                else
+                                    roi.nudge(keyCode);
+                            }
+                            return "Roi.nudge";
+                        }
+                        break;
+                    case Keys.Escape:
+                        if (execute) abortPluginOrMacro(imp);
+                        return "Escape";
+                    case Keys.Return:
+                        if (execute && !IsDisposed) BringToFront();
+                        return "Enter";
+                }
+            }
+
+            if (!string.IsNullOrEmpty(cmd))
+            {
+                commandName = cmd;
+                if (execute)
+                {
+                    if (!control && (cmd.Equals("Fill") || cmd.Equals("Draw")))
+                        hotkey = true;
+                    if (cmd[0] == MacroInstaller.commandPrefix)
+                        MacroInstaller.runMacroCommand(cmd);
+                    else
+                    {
+                        doCommand(cmd);
+                        keyPressedTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                        lastKeyCommand = cmd;
+                    }
+                }
+            }
+            return cmd;
+        }
+
+        private static bool deleteOverlayRoi(ImagePlus? imp)
+        {
+            Overlay? ov = imp?.getOverlay();
+            if (ov == null) return false;
+            Roi? roi = imp?.getRoi();
+            if (roi != null && ov.contains(roi))
+            {
+                ov.remove(roi);
+                imp!.deleteRoi();
+                return true;
+            }
+            return false;
+        }
+
+        private static void abortPluginOrMacro(ImagePlus? imp)
+        {
+            if (imp != null)
+                WindowManager.setCurrentWindow(imp.getWindow());
+            IJ.setKeyDown(Keys.Escape);
+            Interpreter.abort();
+        }
 
         protected override void OnClosing(CancelEventArgs e)
         {
@@ -345,7 +397,7 @@ namespace ImageK
         {
             quitMacro = IJ.MacroRunning();
             run();
-            //可以不启动一个线程来处理关闭事项，否则跨线程调用和释放会有些问题
+            //鍙互涓嶅惎鍔ㄤ竴涓嚎绋嬫潵澶勭悊鍏抽棴浜嬮」锛屽惁鍒欒法绾跨▼璋冪敤鍜岄噴鏀句細鏈変簺闂
             // Thread thread = new Thread(run)
             // {
             //     Name = "Quit"
@@ -448,10 +500,9 @@ namespace ImageK
             Form win = WindowManager.getWindow("B&C");
             if (win!=null)
                 Prefs.saveLocation(ContrastAdjuster.LOC_KEY, win.Location);
-            //todo:
-            // win = WindowManager.getWindow("Threshold");
-            // if (win!=null)
-            //     Prefs.saveLocation(ThresholdAdjuster.LOC_KEY, win.Location);
+            win = WindowManager.getWindow("Threshold");
+            if (win != null)
+                Prefs.saveLocation(ThresholdAdjuster.LOC_KEY, win.Location);
             win = WindowManager.getWindow("Results");
             if (win!=null)
             {

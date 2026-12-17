@@ -3403,7 +3403,7 @@ namespace ImageK.Plugin.Frame
 
         private void ListOnSelectedIndexChanged(object? sender, EventArgs e)
         {
-            throw new NotImplementedException();
+            valueChanged(sender, e);
         }
 
         public void valueChanged(object? sender, EventArgs e)

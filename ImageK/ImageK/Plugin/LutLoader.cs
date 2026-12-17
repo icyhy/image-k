@@ -1,4 +1,4 @@
-﻿#region << 版 本 注 释 >>
+#region << 版 本 注 释 >>
 /*----------------------------------------------------------------
  * 版权所有 (c) 2022 北京超维景生物科技有限公司 保留所有权利。
  * 
@@ -281,16 +281,24 @@ namespace ImageK.Plugin
 
 	    int spectrum(byte[] reds, byte[] greens, byte[] blues)
         {
-            throw new NotImplementedException();
-            // Color c;
-            // for (int i = 0; i < 256; i++)
-            // {
-            //  c = Color.getHSBColor(i / 255f, 1f, 1f);
-            //  reds[i] = (byte)c.getRed();
-            //  greens[i] = (byte)c.getGreen();
-            //  blues[i] = (byte)c.getBlue();
-            // }
-            // return 256;
+            for (int i = 0; i < 256; i++)
+            {
+                double h = (i / 255.0) * 6.0;
+                int sector = (int)Math.Floor(h) % 6;
+                double f = h - Math.Floor(h);
+                int q = (int)Math.Round(255.0 * (1.0 - f));
+                int t = (int)Math.Round(255.0 * f);
+                switch (sector)
+                {
+                    case 0: reds[i] = 255; greens[i] = (byte)t; blues[i] = 0; break;
+                    case 1: reds[i] = (byte)q; greens[i] = 255; blues[i] = 0; break;
+                    case 2: reds[i] = 0; greens[i] = 255; blues[i] = (byte)t; break;
+                    case 3: reds[i] = 0; greens[i] = (byte)q; blues[i] = 255; break;
+                    case 4: reds[i] = (byte)t; greens[i] = 0; blues[i] = 255; break;
+                    default: reds[i] = 255; greens[i] = 0; blues[i] = (byte)q; break;
+                }
+            }
+            return 256;
         }
 
 	    int rgb332(byte[] reds, byte[] greens, byte[] blues)

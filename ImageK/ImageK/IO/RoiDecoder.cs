@@ -1,4 +1,4 @@
-﻿using ImageK.Gui;
+using ImageK.Gui;
 using ImageK.IO;
 using ImageK.Java;
 using ImageK;
@@ -551,19 +551,20 @@ namespace ImageK.IO
 
         Roi getImageRoi(Roi roi, int opacity, int size, int options)
         {
-            throw new NotImplementedException();
-            // if (size<=0)
-            //     return roi;
-            // Rectangle r = roi.getBounds();
-            // byte[] bytes = new byte[size];
-            // for (int i = 0; i<size; i++)
-            //     bytes[i] = (byte)getByte(COORDINATES+i);
-            // ImagePlus imp = new Opener().deserialize(bytes);
-            // ImageRoi roi2 = new ImageRoi(r.x, r.y, imp.getProcessor());
-            // roi2.setOpacity(opacity/255.0);
-            // if ((options&ZERO_TRANSPARENT)!=0)
-            //     roi2.setZeroTransparent(true);
-            // return roi2;
+            if (size <= 0)
+                return roi;
+            Rectangle r = roi.getBounds();
+            byte[] bytes = new byte[size];
+            for (int i = 0; i < size; i++)
+                bytes[i] = (byte)getByte(COORDINATES + i);
+            ImagePlus imp = new Opener().deserialize(bytes);
+            if (imp == null)
+                return roi;
+            ImageRoi roi2 = new ImageRoi(r.X, r.Y, imp.getProcessor());
+            roi2.setOpacity(opacity / 255.0);
+            if ((options & ZERO_TRANSPARENT) != 0)
+                roi2.setZeroTransparent(true);
+            return roi2;
         }
 
         string getRoiName()

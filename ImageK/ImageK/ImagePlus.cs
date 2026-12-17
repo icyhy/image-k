@@ -144,6 +144,34 @@ namespace ImageK
 
         }
 
+        /** Constructs an ImagePlus from a file path or URL. */
+        public ImagePlus(string pathOrURL)
+        {
+            if (!string.IsNullOrWhiteSpace(pathOrURL))
+            {
+                ImagePlus? img = new IO.Opener().openImage(pathOrURL);
+                if (img != null)
+                {
+                    if (img.getStackSize() > 1)
+                        setStack(img.getTitle(), img.getStack());
+                    else if (img.getProcessor() != null)
+                        setProcessor(img.getTitle(), img.getProcessor());
+                    if (img.getWindow() == null)
+                        copyAttributes(img);
+                    else
+                    {
+                        setTitle(img.getTitle());
+                        setCalibration(img.getCalibration());
+                        if (img.getOriginalFileInfo() != null)
+                            setFileInfo(img.getOriginalFileInfo());
+                    }
+                    if (ID != 0)
+                        return;
+                }
+            }
+            setID();
+        }
+
         /** Constructs an ImagePlus from an Image or BufferedImage. The first
         argument will be used as the title of the window that displays the image.
         Throws an IllegalStateException if an error occurs while loading the image. */
@@ -1387,7 +1415,7 @@ namespace ImageK
             int index2 = info.IndexOf("\n", index1);
             if (index2 == -1)
                 index2 = info.Length;
-            string value = info.Substring(index1, index2);
+            string value = info.Substring(index1, index2 - index1);
             return value;
         }
 
@@ -2832,46 +2860,97 @@ namespace ImageK
             return n==(int)n ? ((int)n).ToString() : IJ.d2s(n);
         }
 
+        public int[] getPixel(int x, int y)
+        {
+            int[] pvalue = new int[4];
+            int type = getType();
+            switch (type)
+            {
+                case GRAY8:
+                case COLOR_256:
+                    int index = 0;
+                    if (ip != null)
+                        index = ip.getPixel(x, y);
+                    else if (img is Bitmap bmp8 && x >= 0 && y >= 0 && x < bmp8.Width && y < bmp8.Height)
+                        index = bmp8.GetPixel(x, y).R;
+                    if (type != COLOR_256)
+                    {
+                        pvalue[0] = index;
+                        return pvalue;
+                    }
+                    pvalue[3] = index;
+                    if (ip != null)
+                    {
+                        ColorModel cm = ip.getColorModel();
+                        int rgb = cm != null ? cm.getRGB(index) : index;
+                        pvalue[0] = (rgb >> 16) & 0xff;
+                        pvalue[1] = (rgb >> 8) & 0xff;
+                        pvalue[2] = rgb & 0xff;
+                    }
+                    break;
+                case COLOR_RGB:
+                    if (ip != null && ip.getNChannels() == 1)
+                    {
+                        pvalue[0] = ip.getPixel(x, y);
+                        return pvalue;
+                    }
+                    int c = 0;
+                    if (type == COLOR_RGB && ip != null)
+                        c = ip.getPixel(x, y);
+                    else if (img is Bitmap bmp32 && x >= 0 && y >= 0 && x < bmp32.Width && y < bmp32.Height)
+                        c = bmp32.GetPixel(x, y).ToArgb();
+                    pvalue[0] = (c & 0xff0000) >> 16;
+                    pvalue[1] = (c & 0xff00) >> 8;
+                    pvalue[2] = c & 0xff;
+                    break;
+                case GRAY16:
+                case GRAY32:
+                    if (ip != null)
+                        pvalue[0] = ip.getPixel(x, y);
+                    break;
+            }
+            return pvalue;
+        }
+
         private string getValueAsString(int x, int y)
         {
-            if (win!=null && win is PlotWindow)
+            if (win != null && win is PlotWindow)
                 return "";
-            //todo：
-            throw new NotImplementedException();
-            // Calibration cal = getCalibration();
-            // int[] v = getPixel(x, y);
-            // int type = getType();
-            // switch (type)
-            // {
-            //     case GRAY8:
-            //     case GRAY16:
-            //     case COLOR_256:
-            //         if (type==COLOR_256)
-            //         {
-            //             if (cal.getCValue(v[3])==v[3]) // not calibrated
-            //                 return (", index=" + v[3] + ", value=" + v[0] + "," + v[1] + "," + v[2]);
-            //             else
-            //                 v[0] = v[3];
-            //         }
-            //         double cValue = cal.getCValue(v[0]);
-            //         if (cValue==v[0])
-            //             return (", value=" + v[0]);
-            //         else
-            //             return (", value=" + IJ.d2s(cValue) + " ("+v[0]+")");
-            //     case GRAY32:
-            //         double value = Float.intBitsToFloat(v[0]);
-            //         String s = (int)value==value ? IJ.d2s(value, 0)+".0" : IJ.d2s(value, 4, 7);
-            //         return (", value=" + s);
-            //     case COLOR_RGB:
-            //         if (ip!=null && ip.getNChannels()==1)
-            //             return (", value=" + v[0]);
-            //         else
-            //         {
-            //             String hex = Colors.colorToString(new Color(v[0], v[1], v[2]));
-            //             return (", value=" + IJ.pad(v[0], 3) + "," + IJ.pad(v[1], 3) + "," + IJ.pad(v[2], 3) + " ("+hex + ")");
-            //         }
-            //     default: return ("");
-            // }
+            Calibration cal = getCalibration();
+            int[] v = getPixel(x, y);
+            int type = getType();
+            switch (type)
+            {
+                case GRAY8:
+                case GRAY16:
+                case COLOR_256:
+                    if (type == COLOR_256)
+                    {
+                        if (cal.getCValue(v[3]) == v[3]) // not calibrated
+                            return ", index=" + v[3] + ", value=" + v[0] + "," + v[1] + "," + v[2];
+                        else
+                            v[0] = v[3];
+                    }
+                    double cValue = cal.getCValue(v[0]);
+                    if (cValue == v[0])
+                        return ", value=" + v[0];
+                    else
+                        return ", value=" + IJ.d2s(cValue) + " (" + v[0] + ")";
+                case GRAY32:
+                    double value = BitConverter.Int32BitsToSingle(v[0]);
+                    string s = (int)value == value ? IJ.d2s(value, 0) + ".0" : IJ.d2s(value, 4, 7);
+                    return ", value=" + s;
+                case COLOR_RGB:
+                    if (ip != null && ip.getNChannels() == 1)
+                        return ", value=" + v[0];
+                    else
+                    {
+                        string hex = Colors.colorToString(Color.FromArgb(v[0], v[1], v[2]));
+                        return ", value=" + IJ.pad(v[0], 3) + "," + IJ.pad(v[1], 3) + "," + IJ.pad(v[2], 3) + " (" + hex + ")";
+                    }
+                default:
+                    return "";
+            }
         }
         /** Copies the contents of the current selection to the internal
             clipboard and then clears the selection. */
@@ -3086,7 +3165,7 @@ namespace ImageK
                             listener.imageUpdated(imp);
                             break;
                         case SAVED:
-                            //listener.imageSaved(imp);
+                            listener.imageSaved(imp);
                             break;
                     }
                 }

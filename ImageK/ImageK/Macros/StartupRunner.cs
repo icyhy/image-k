@@ -20,8 +20,9 @@ namespace ImageK.Macros
 
         public void run()
         {
-            // shortcut: uses Prefs "startup.macro" key until Startup plugin dialog is ported
-            string? startupMacro = Prefs.get("startup.macro", "");
+            string? startupMacro = new Startup().getStartupMacro();
+            if (string.IsNullOrEmpty(startupMacro))
+                startupMacro = Prefs.get("startup.macro", "");
             if (!string.IsNullOrEmpty(startupMacro) && startupMacro.Length > 4)
                 IJ.runMacro(startupMacro);
             MacroInstaller.autoRun();

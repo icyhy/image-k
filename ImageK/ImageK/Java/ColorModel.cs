@@ -72,17 +72,26 @@ namespace ImageK.Java
 
         public byte GetR(byte val)
         {
-            throw new NotImplementedException();
+            if (R == null || Size <= 0) return val;
+            int index = (val & 0xff) / (_step > 0 ? _step : 1);
+            if (index >= Size) index = Size - 1;
+            return R[index];
         }
 
         public byte GetG(byte val)
         {
-            throw new NotImplementedException();
+            if (G == null || Size <= 0) return val;
+            int index = (val & 0xff) / (_step > 0 ? _step : 1);
+            if (index >= Size) index = Size - 1;
+            return G[index];
         }
 
         public byte GetB(byte val)
         {
-            throw new NotImplementedException();
+            if (B == null || Size <= 0) return val;
+            int index = (val & 0xff) / (_step > 0 ? _step : 1);
+            if (index >= Size) index = Size - 1;
+            return B[index];
         }
 
         public virtual int getRGB(int pixel)

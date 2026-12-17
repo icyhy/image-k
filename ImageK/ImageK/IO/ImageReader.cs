@@ -144,11 +144,11 @@ namespace ImageK.IO
 						skip(rs);
 						pixels = (object)read32bitImage(rs);
 						break;
-					// case FileInfo.GRAY64_FLOAT:
-					// 	bytesPerPixel = 8;
-					// 	skip(rs);
-					// 	pixels = (object)read64bitImage(rs);
-					// 	break;
+					case FileInfo.GRAY64_FLOAT:
+						bytesPerPixel = 8;
+						skip(rs);
+						pixels = (object)read64bitImage(rs);
+						break;
 					case FileInfo.RGB:
 					case FileInfo.BGR:
 					case FileInfo.ARGB:
@@ -159,13 +159,11 @@ namespace ImageK.IO
 						skip(rs);
 						pixels = (object)readChunkyRGB(rs);
 						break;
-					// case FileInfo.RGB_PLANAR:
-					// 	if (!(rs instanceof RandomAccessStream) && _fi.stripOffsets != null && _fi.stripOffsets.Length > 1)
-					// 	rs = new RandomAccessStream(rs);
-					// 	bytesPerPixel = 3;
-					// 	skip(in);
-					// 	pixels = (object)readPlanarRGB(in);
-					// 	break;
+					case FileInfo.RGB_PLANAR:
+						bytesPerPixel = 3;
+						skip(rs);
+						pixels = (object)readPlanarRGB(rs);
+						break;
 					// case FileInfo.BITMAP:
 					// 	bytesPerPixel = 1;
 					// 	skip(in);
@@ -457,6 +455,69 @@ namespace ImageK.IO
             return new float[1];
         }
 
+        float[] read64bitImage(InputStream rs)
+        {
+            byte[] buffer = new byte[8 * nPixels];
+            float[] pixels = new float[nPixels];
+            int totalRead = 0;
+            while (totalRead < buffer.Length)
+            {
+                int count = rs.Read(buffer, totalRead, buffer.Length - totalRead);
+                if (count <= 0)
+                {
+                    eofError();
+                    break;
+                }
+                totalRead += count;
+            }
+            for (int i = 0, j = 0; i < nPixels; i++, j += 8)
+            {
+                ulong raw;
+                if (_fi.intelByteOrder)
+                {
+                    raw = ((ulong)buffer[j + 7] << 56) | ((ulong)buffer[j + 6] << 48) | ((ulong)buffer[j + 5] << 40) | ((ulong)buffer[j + 4] << 32)
+                        | ((ulong)buffer[j + 3] << 24) | ((ulong)buffer[j + 2] << 16) | ((ulong)buffer[j + 1] << 8) | buffer[j];
+                }
+                else
+                {
+                    raw = ((ulong)buffer[j] << 56) | ((ulong)buffer[j + 1] << 48) | ((ulong)buffer[j + 2] << 40) | ((ulong)buffer[j + 3] << 32)
+                        | ((ulong)buffer[j + 4] << 24) | ((ulong)buffer[j + 5] << 16) | ((ulong)buffer[j + 6] << 8) | buffer[j + 7];
+                }
+                pixels[i] = (float)BitConverter.Int64BitsToDouble((long)raw);
+            }
+            return pixels;
+        }
+
+        int[] readPlanarRGB(InputStream rs)
+        {
+            int planeSize = nPixels;
+            byte[] r = new byte[planeSize];
+            byte[] g = new byte[planeSize];
+            byte[] b = new byte[planeSize];
+            ReadExactBytes(rs, r, planeSize);
+            ReadExactBytes(rs, g, planeSize);
+            ReadExactBytes(rs, b, planeSize);
+            int[] pixels = new int[nPixels];
+            for (int i = 0; i < nPixels; i++)
+                pixels[i] = unchecked((int)(0xff000000u | ((uint)r[i] << 16) | ((uint)g[i] << 8) | b[i]));
+            return pixels;
+        }
+
+        void ReadExactBytes(InputStream rs, byte[] dest, int len)
+        {
+            int total = 0;
+            while (total < len)
+            {
+                int count = rs.Read(dest, total, len - total);
+                if (count <= 0)
+                {
+                    eofError();
+                    break;
+                }
+                total += count;
+            }
+        }
+
 
         int[] readChunkyRGB(InputStream rs)
         {
@@ -624,7 +685,70 @@ namespace ImageK.IO
 
         int[] readJPEG(InputStream rs)
         {
-            throw new NotImplementedException();
+            int nPixels = _fi.width * _fi.height;
+            using MemoryStream ms = new MemoryStream();
+            if (_fi.stripLengths != null && _fi.stripLengths.Length > 0)
+            {
+                int total = 0;
+                for (int i = 0; i < _fi.stripLengths.Length; i++)
+                    total += _fi.stripLengths[i];
+                if (total > 0)
+                {
+                    byte[] data = new byte[total];
+                    int offset = 0;
+                    while (offset < total)
+                    {
+                        int n = rs.Read(data, offset, total - offset);
+                        if (n <= 0) break;
+                        offset += n;
+                    }
+                    ms.Write(data, 0, offset);
+                }
+            }
+            if (ms.Length == 0)
+            {
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = rs.Read(buf, 0, buf.Length)) > 0)
+                    ms.Write(buf, 0, n);
+            }
+            if (ms.Length == 0)
+                return new int[nPixels];
+            ms.Position = 0;
+            using Bitmap src = new Bitmap(ms);
+            using Bitmap argb = src.PixelFormat == System.Drawing.Imaging.PixelFormat.Format32bppArgb
+                ? src
+                : src.Clone(new Rectangle(0, 0, src.Width, src.Height), System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            int w = Math.Min(argb.Width, _fi.width);
+            int h = Math.Min(argb.Height, _fi.height);
+            int[] pixels = new int[nPixels];
+            var bmpData = argb.LockBits(new Rectangle(0, 0, argb.Width, argb.Height),
+                System.Drawing.Imaging.ImageLockMode.ReadOnly,
+                System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            try
+            {
+                int stride = Math.Abs(bmpData.Stride);
+                byte[] row = new byte[stride];
+                for (int y = 0; y < h; y++)
+                {
+                    System.Runtime.InteropServices.Marshal.Copy(bmpData.Scan0 + y * bmpData.Stride, row, 0, w * 4);
+                    int dstOffset = y * _fi.width;
+                    for (int x = 0; x < w; x++)
+                    {
+                        int i4 = x * 4;
+                        int b = row[i4];
+                        int g = row[i4 + 1];
+                        int r = row[i4 + 2];
+                        int a = row[i4 + 3];
+                        pixels[dstOffset + x] = unchecked((a << 24) | (r << 16) | (g << 8) | b);
+                    }
+                }
+            }
+            finally
+            {
+                argb.UnlockBits(bmpData);
+            }
+            return pixels;
         }
 
         private void showProgress(int current, int last)
@@ -654,25 +778,37 @@ namespace ImageK.IO
         /** TIFF Adobe ZIP support contributed by Jason Newton. */
         public byte[] zipUncompress(byte[] input)
         {
-            throw new NotImplementedException();
-            // ByteArrayOutputStream imageBuffer = new ByteArrayOutputStream();
-            // byte[] buffer = new byte[1024];
-            // Inflater decompressor = new Inflater();
-            // decompressor.setInput(input);
-            // try
-            // {
-            //     while (!decompressor.finished())
-            //     {
-            //         int rlen = decompressor.inflate(buffer);
-            //         imageBuffer.write(buffer, 0, rlen);
-            //     }
-            // }
-            // catch (Exception e)
-            // {
-            //     IJ.log(e.toString());
-            // }
-            // decompressor.end();
-            // return imageBuffer.toByteArray();
+            if (input == null || input.Length == 0)
+                return input;
+            try
+            {
+                using MemoryStream inputMs = new MemoryStream(input);
+                using System.IO.Compression.ZLibStream zlib = new System.IO.Compression.ZLibStream(inputMs, System.IO.Compression.CompressionMode.Decompress);
+                using MemoryStream outputMs = new MemoryStream();
+                zlib.CopyTo(outputMs);
+                return outputMs.ToArray();
+            }
+            catch (InvalidDataException)
+            {
+                try
+                {
+                    using MemoryStream inputMs = new MemoryStream(input);
+                    using System.IO.Compression.DeflateStream deflate = new System.IO.Compression.DeflateStream(inputMs, System.IO.Compression.CompressionMode.Decompress);
+                    using MemoryStream outputMs = new MemoryStream();
+                    deflate.CopyTo(outputMs);
+                    return outputMs.ToArray();
+                }
+                catch (Exception e)
+                {
+                    IJ.log(e.ToString());
+                    return input;
+                }
+            }
+            catch (Exception e)
+            {
+                IJ.log(e.ToString());
+                return input;
+            }
         }
 
         /**

@@ -44,6 +44,8 @@ namespace ImageK
 		/** Create an Executer that runs the specified menu
 	    command in a separate thread using the specified image,
 	    or using the active image if 'imp' is null. */
+		public Executer(string cmd) : this(cmd, null) { }
+
 		public Executer(string cmd, ImagePlus imp)
         {
             if (cmd.StartsWith("Repeat"))

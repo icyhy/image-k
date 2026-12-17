@@ -738,7 +738,7 @@ namespace ImageK.Gui
 // rangeArrowsVisible = true;
      }
 
-        void hideRangeArrows()
+        internal void hideRangeArrows()
         {
             //todo:
         //     if (imp == null || rangeArrowRois==null) return;

@@ -138,7 +138,10 @@ namespace ImageK.Java
 
         public bool contains(double x, double y)
         {
-            throw new NotImplementedException();
+            RectangleF bounds = getBounds2D();
+            if (bounds == RectangleF.Empty || x < bounds.X || y < bounds.Y || x >= bounds.Right || y >= bounds.Bottom)
+                return false;
+            return ShapeGeometryHelper.ContainsPoint(extractFlattenedPolygons(), x, y, windingRule);
         }
 
         public bool contains(PointF p)
@@ -148,7 +151,12 @@ namespace ImageK.Java
 
         public bool intersects(double x, double y, double w, double h)
         {
-            throw new NotImplementedException();
+            if (w <= 0 || h <= 0)
+                return false;
+            RectangleF bounds = getBounds2D();
+            if (bounds == RectangleF.Empty || x + w <= bounds.X || x >= bounds.Right || y + h <= bounds.Y || y >= bounds.Bottom)
+                return false;
+            return ShapeGeometryHelper.IntersectsRect(extractFlattenedPolygons(), x, y, w, h, windingRule);
         }
 
         public bool intersects(Rectangle2D r)
@@ -158,7 +166,45 @@ namespace ImageK.Java
 
         public bool contains(double x, double y, double w, double h)
         {
-            throw new NotImplementedException();
+            if (w <= 0 || h <= 0)
+                return false;
+            RectangleF bounds = getBounds2D();
+            if (bounds == RectangleF.Empty || x < bounds.X || y < bounds.Y || x + w > bounds.Right || y + h > bounds.Bottom)
+                return false;
+            return ShapeGeometryHelper.ContainsRect(extractFlattenedPolygons(), x, y, w, h, windingRule);
+        }
+
+        private List<List<PointF>> extractFlattenedPolygons()
+        {
+            List<List<PointF>> polys = new();
+            List<PointF> current = null;
+            PathIterator iter = new FlatteningPathIterator(getPathIterator(), 0.25);
+            float[] coords = new float[6];
+            while (!iter.isDone())
+            {
+                int type = iter.currentSegment(coords);
+                if (type == PathIterator.SEG_MOVETO)
+                {
+                    if (current != null && current.Count >= 3)
+                        polys.Add(current);
+                    current = new List<PointF> { new PointF(coords[0], coords[1]) };
+                }
+                else if (type == PathIterator.SEG_LINETO)
+                {
+                    current ??= new List<PointF>();
+                    current.Add(new PointF(coords[0], coords[1]));
+                }
+                else if (type == PathIterator.SEG_CLOSE)
+                {
+                    if (current != null && current.Count >= 3)
+                        polys.Add(current);
+                    current = null;
+                }
+                iter.next();
+            }
+            if (current != null && current.Count >= 3)
+                polys.Add(current);
+            return polys;
         }
 
         private readonly struct PathSegment

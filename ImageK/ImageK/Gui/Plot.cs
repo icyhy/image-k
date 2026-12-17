@@ -58,7 +58,7 @@ namespace ImageK.Gui
 		//These are saved in the flags of the PlotObject class; thus bits up to 0x0f are reserved
 		public const int TOP_LEFT = 0x90, TOP_RIGHT = 0xA0, BOTTOM_LEFT = 0xB0, BOTTOM_RIGHT = 0xC0, AUTO_POSITION = 0x80;
 		/** Masks out bits for legend positions; if all these bits are off, the legend is turned off */
-		const int LEGEND_POSITION_MASK = 0xf0;
+		internal const int LEGEND_POSITION_MASK = 0xf0;
 		/** Legend has its curves in bottom-to-top sequence (otherwise top to bottom) */
 		public const int LEGEND_BOTTOM_UP = 0x100;
 		/** Legend erases background (otherwise transparent) */
@@ -96,7 +96,7 @@ namespace ImageK.Gui
 			"Circle", "X", "Line", "Box", "Triangle", "+", "Dot", "Connected Circles", "Diamond",
 			"Custom", "Filled", "Bar", "Separated Bars"};
 		/** Names in nicely sorting order for menus */
-		static string[] SORTED_SHAPES = new string[] {
+		internal static string[] SORTED_SHAPES = new string[] {
 			SHAPE_NAMES[LINE], SHAPE_NAMES[CONNECTED_CIRCLES], SHAPE_NAMES[FILLED], SHAPE_NAMES[BAR], SHAPE_NAMES[SEPARATED_BAR],
 			SHAPE_NAMES[CIRCLE], SHAPE_NAMES[BOX], SHAPE_NAMES[TRIANGLE], SHAPE_NAMES[CROSS],
 			SHAPE_NAMES[DIAMOND], SHAPE_NAMES[X], SHAPE_NAMES[DOT]};
@@ -202,13 +202,13 @@ namespace ImageK.Gui
         int preferredPlotHeight = PlotWindow.plotHeight;
 
         double xMin = Double.NaN, xMax, yMin, yMax;     //current plot range, logarithm if log axis
-        double[] currentMinMax = new double[] { Double.NaN, 0, Double.NaN, 0 }; //current plot range, xMin, xMax, yMin, yMax (values, not logarithm if log axis)
+        internal double[] currentMinMax = new double[] { Double.NaN, 0, Double.NaN, 0 }; //current plot range, xMin, xMax, yMin, yMax (values, not logarithm if log axis)
         double[] defaultMinMax = new double[] { Double.NaN, 0, Double.NaN, 0 }; //default plot range
         double[] savedMinMax = new double[] { Double.NaN, 0, Double.NaN, 0 };   //keeps previous range for revert
         int[] enlargeRange;                             // whether to enlarge the range slightly to avoid values at the border (0=off, USUALLY_ENLARGE, ALWAYS_ENLARGE)
-        bool logXAxis, logYAxis;                     // whether to really use log axis (never for small relative range)
+        internal bool logXAxis, logYAxis;                     // whether to really use log axis (never for small relative range)
                                                         //for passing on what should be kept when 'live' plotting (PlotMaker), but note that 'COPY_EXTRA_OBJECTS' is also on for live plotting:
-        int templateFlags = COPY_SIZE | COPY_LABELS | COPY_AXIS_STYLE | COPY_CONTENTS_STYLE | COPY_LEGEND;
+        internal int templateFlags = COPY_SIZE | COPY_LABELS | COPY_AXIS_STYLE | COPY_CONTENTS_STYLE | COPY_LEGEND;
         private int dsize = PlotWindow.getDefaultFontSize();
         // Font defaultFont = FontUtil.getFont("Arial", Font.PLAIN, dsize); //default font for labels, axis, etc.
         private Font defaultFont;
@@ -224,7 +224,7 @@ namespace ImageK.Gui
         private String title;
         private bool invertedLut;                    // grayscale plots only, set in Edit>Options>Appearance
         private bool plotDrawn;
-        PlotMaker plotMaker;                            // for PlotMaker interface, handled by PlotWindow
+        internal PlotMaker plotMaker;                            // for PlotMaker interface, handled by PlotWindow
         private Color currentColor;                     // for next objects added
         private Color currentColor2;                    // 2nd color for next object added (e.g. line for CONNECTED_CIRCLES)
         float currentLineWidth;
@@ -418,7 +418,7 @@ namespace ImageK.Gui
 
         /** Sets the x-axis and y-axis range. Accepts NaN values to indicate auto range.
          *  Does not update the image and leaves the default limits (for reset via the 'R' field) untouched. */
-        void setLimitsNoUpdate(double xMin, double xMax, double yMin, double yMax)
+        internal void setLimitsNoUpdate(double xMin, double xMax, double yMin, double yMax)
         {
             bool containsNaN = (Double.IsNaN(xMin + xMax + yMin + yMax));
             if (containsNaN && getNumPlotObjects(PlotObject.XY_DATA|PlotObject.ARROWS, false)==0)//can't apply auto-range without data
@@ -456,7 +456,7 @@ namespace ImageK.Gui
         }
 
         /** Takes over the current limits as the default ones (i.e., the limits set by clicking at the 'R' field in the bottom-left corner) */
-        void makeLimitsDefault()
+        internal void makeLimitsDefault()
         {
             System.Array.Copy(currentMinMax, 0, defaultMinMax, 0, Math.Min(currentMinMax.Length, defaultMinMax.Length));
         }
@@ -665,11 +665,11 @@ namespace ImageK.Gui
 	     *  simple image in a normal ImageWindow. */
 	    public void setScale(float scale)
         {
-            this.scale = scale;
             if (scale > 20f) scale = 20f;
             if (scale < 0.7f) scale = 0.7f;
-            pp.width = sc(pp.width);
-            pp.height = sc(pp.height);
+            this.scale = scale;
+            if (pp.width > 0) pp.width = sc(pp.width);
+            if (pp.height > 0) pp.height = sc(pp.height);
             plotDrawn = false;
         }
 
@@ -1970,38 +1970,38 @@ namespace ImageK.Gui
             return new Rectangle(frame.X, frame.Y, frameWidth, frameHeight);
         }
 
+        public Plot clone()
+        {
+            return (Plot)MemberwiseClone();
+        }
+
         /** Creates a new high-resolution plot by scaling it and displays that plot if showIt is true.
          *	<code>title</code> may be null, then a default title is used. */
         public ImagePlus makeHighResolution(String title, float scale, bool antialiasedText, bool showIt)
         {
-            throw new NotImplementedException();
-            // Plot hiresPlot = null;
-            // try
-            // {
-            //     hiresPlot = (Plot)clone();  //shallow clone, thus arrays&objects are not cloned, but they will be used only now
-            // }
-            // catch (Exception e) { return null; }
-            // hiresPlot.ip = null;
-            // hiresPlot.imp = null;
-            // hiresPlot.pp = pp.clone();
-            // if (!plotDrawn) hiresPlot.getInitialMinAndMax();
-            // hiresPlot.setScale(scale);
-            // hiresPlot.setAntialiasedText(antialiasedText);
-            // hiresPlot.defaultMinMax = currentMinMax.clone();
-            // ImageProcessor hiresIp = hiresPlot.getProcessor();
-            // if (title == null || title.length() == 0)
-            //     title = getTitle()+"_HiRes";
-            // title = WindowManager.makeUniqueName(title);
-            // ImagePlus hiresImp = new ImagePlus(title, hiresIp);
-            // Calibration cal = hiresImp.getCalibration();
-            // hiresPlot.adjustCalibration(cal);
-            // if (showIt)
-            // {
-            //     hiresImp.setIgnoreGlobalCalibration(true);
-            //     hiresImp.show();
-            // }
-            // hiresPlot.dispose(); //after drawing, we don't need the plot of the high-resolution image any more
-            // return hiresImp;
+            Plot hiresPlot = clone();  //shallow clone, thus arrays&objects are not cloned, but they will be used only now
+            if (hiresPlot == null) return null;
+            hiresPlot.ip = null;
+            hiresPlot.imp = null;
+            hiresPlot.pp = pp.clone();
+            if (!plotDrawn) hiresPlot.getInitialMinAndMax();
+            hiresPlot.setScale(scale);
+            hiresPlot.setAntialiasedText(antialiasedText);
+            hiresPlot.defaultMinMax = (double[])currentMinMax.Clone();
+            ImageProcessor hiresIp = hiresPlot.getProcessor();
+            if (string.IsNullOrEmpty(title))
+                title = getTitle() + "_HiRes";
+            title = WindowManager.makeUniqueName(title);
+            ImagePlus hiresImp = new ImagePlus(title, hiresIp);
+            Calibration cal = hiresImp.getCalibration();
+            hiresPlot.adjustCalibration(cal);
+            if (showIt)
+            {
+                hiresImp.setIgnoreGlobalCalibration(true);
+                hiresImp.Show();
+            }
+            hiresPlot.dispose(); //after drawing, we don't need the plot of the high-resolution image any more
+            return hiresImp;
         }
 
         /** Releases the ImageProcessor and ImagePlus associated with the plot.
@@ -2496,7 +2496,7 @@ namespace ImageK.Gui
 	    /** Enlarges the current minimum and maximum ranges to include the data range of the last plotObject added,
 	     *  if it is an XY_DATA or ARROWS plotObject.
 	     *  Does not set the new limits as default, does not redraw the plot. */
-	    void fitRangeToLastPlotObject()
+        internal void fitRangeToLastPlotObject()
         {
             if (allPlotObjects.Count < 1) return;
             PlotObject plotObject = allPlotObjects[allPlotObjects.Count - 1];
@@ -2623,7 +2623,7 @@ namespace ImageK.Gui
         }
 
         /** Saves the plot range for later restoring by 'setPreviousMinMax' */
-        void saveMinMax()
+        internal void saveMinMax()
         {
             if (!Arrays.Equals(currentMinMax, savedMinMax))
                 System.Array.Copy(currentMinMax, 0, savedMinMax, 0, currentMinMax.Length);
@@ -2731,8 +2731,7 @@ namespace ImageK.Gui
             else if (arrowIndex <= 15)
             {
                 int dialogType = arrowIndex;
-                //todo:
-                // new PlotDialog(this, dialogType).showDialog(imp.getWindow());
+                new PlotDialog(this, dialogType).showDialog(imp?.getWindow());
             }
             if (arrowIndex <= 9) // the PlotDialog cares about updating the plot
                 updateImage();
@@ -3420,7 +3419,7 @@ namespace ImageK.Gui
          *  by a negative return value
          *  Returns 'suggestedDigits' if not 0 and compatible with the resolution; negative values of
          *  'suggestedDigits' switch to sceintific notation. */
-        static int getDigits(double n1, double n2, double resolution, int maxDigits, int suggestedDigits)
+        internal static int getDigits(double n1, double n2, double resolution, int maxDigits, int suggestedDigits)
         {
             if (n1==0 && n2==0) return suggestedDigits;
             return getDigits2(Math.Max(Math.Abs(n1), Math.Abs(n2)), resolution, maxDigits, suggestedDigits);
@@ -4344,7 +4343,7 @@ namespace ImageK.Gui
 
         /** Returns the labels of the (non-hidden) datasets as linefeed-delimited String.
          *	If the label is not set, a blank line is added. */
-        string getDataLabels()
+        internal string getDataLabels()
         {
             string labels = "";
             bool first = true;
@@ -4587,7 +4586,7 @@ namespace ImageK.Gui
         }
 
         /** Whether a given flag 'what' is set */
-        bool hasFlag(int what)
+        internal bool hasFlag(int what)
         {
             return (pp.axisFlags&what) != 0;
         }
@@ -4746,15 +4745,7 @@ namespace ImageK.Gui
         /** A shallow clone that does not duplicate arrays or objects */
         public PlotProperties clone()
         {
-            try
-            {
-                throw new NotImplementedException();
-                // return (PlotProperties)(super.clone());
-            }
-            catch (NotSupportedException e)
-            {
-                return null;
-            }
+            return (PlotProperties)MemberwiseClone();
         }
 
     /** A deep clone; it also duplicates arrays and pPlotObjects */
@@ -4771,12 +4762,18 @@ namespace ImageK.Gui
 
     public object Clone()
     {
-        throw new NotImplementedException();
+        return clone();
     }
 
     public void GetObjectData(SerializationInfo info, StreamingContext context)
     {
-        throw new NotImplementedException();
+        if (info == null) throw new ArgumentNullException(nameof(info));
+        info.AddValue(nameof(width), width);
+        info.AddValue(nameof(height), height);
+        info.AddValue(nameof(axisFlags), axisFlags);
+        info.AddValue(nameof(rangeMinMax), rangeMinMax);
+        info.AddValue(nameof(antialiasedText), antialiasedText);
+        info.AddValue(nameof(isFrozen), isFrozen);
     }
     } // class PlotProperties
 
@@ -4978,10 +4975,9 @@ namespace ImageK.Gui
             }
             else
             {
-                fontFamily = font.FontFamily.ToString();
-                //todo:
-                // flags = (flags & ~FONT_STYLE_MASK) | font.getStyle();
-                // fontSize = font.getSize2D();
+                fontFamily = font.FontFamily.Name;
+                flags = (flags & ~FONT_STYLE_MASK) | ((int)font.Style & FONT_STYLE_MASK);
+                fontSize = font.Size;
             }
         }
 
@@ -5008,15 +5004,7 @@ namespace ImageK.Gui
         /** A shallow clone that does not duplicate arrays or objects */
         public PlotObject clone()
         {
-            throw new NotImplementedException();
-            // try
-            // {
-            //     return (PlotObject)(super.clone());
-            // }
-            // catch (CloneNotSupportedException e)
-            // {
-            //     return null;
-            // }
+            return (PlotObject)MemberwiseClone();
         }
 
         /** A deep clone, which duplicates arrays etc.
@@ -5024,35 +5012,31 @@ namespace ImageK.Gui
          *  so the clone remains unaffected */
         public PlotObject deepClone()
         {
-            throw new NotImplementedException();
-                    // PlotObject po2 = clone();
-                    // if (xValues != null) po2.xValues = xValues.clone();
-                    // if (yValues != null) po2.yValues = yValues.clone();
-                    // if (xEValues != null) po2.xEValues = xEValues.clone();
-                    // if (yEValues != null) po2.yEValues = yEValues.clone();
-                    // if (shapeData != null) po2.shapeData = cloneArrayList(shapeData);
-                    // return po2;
+            PlotObject po2 = clone();
+            if (xValues != null) po2.xValues = (float[])xValues.Clone();
+            if (yValues != null) po2.yValues = (float[])yValues.Clone();
+            if (xEValues != null) po2.xEValues = (float[])xEValues.Clone();
+            if (yEValues != null) po2.yEValues = (float[])yEValues.Clone();
+            if (shapeData != null) po2.shapeData = cloneArrayList(shapeData);
+            return po2;
         }
 
         /** A clone of an array list one level deeper than a shallow clone.
          *  The clone() method of the objects in the list must be accessible */
         private ArrayList cloneArrayList(ArrayList src)
         {
-            throw new NotImplementedException();
-            //         ArrayList dest = (ArrayList)(src.clone());     //shallow clone
-            // Class[] noClasses = new Class[0];
-            // Object[] noObjects = new Object[0];
-            // for (int i = 0; i<dest.size(); i++)
-            // {
-            //     Object o = dest.get(i);
-            //     if (o != null) try
-            //         {
-            //             AutoThresholder.Method cloneMethod = o.getClass().getMethod("clone", noClasses);
-            //             dest.set(i, cloneMethod.invoke(o, noObjects));
-            //         }
-            //         catch (Exception e) { }
-            // }
-            // return dest;
+            ArrayList dest = new ArrayList(src.Count);
+            for (int i = 0; i < src.Count; i++)
+            {
+                object o = src[i];
+                if (o is ICloneable cloneable)
+                    dest.Add(cloneable.Clone());
+                else if (o is Array arr)
+                    dest.Add(arr.Clone());
+                else
+                    dest.Add(o);
+            }
+            return dest;
         }
 
         /** Converts old (pre-1.52i) type codes for the PlotObjects to the new ones, which can be used as masks */
@@ -5063,18 +5047,24 @@ namespace ImageK.Gui
 
         public String toString()
         {  //for debug messages
-            String s = "PlotObject type="+type+" flags="+flags+" xV:"+(xValues==null ? "-" : yValues.Length)+" yV:"+(yValues==null ? "-" : yValues.Length)+" label="+label+" col="+color+" fSize="+fontSize+" ff="+fontFamily;
+            String s = "PlotObject type="+type+" flags="+flags+" xV:"+(xValues==null ? "-" : xValues.Length)+" yV:"+(yValues==null ? "-" : yValues.Length)+" label="+label+" col="+color+" fSize="+fontSize+" ff="+fontFamily;
             return s;
         }
 
         public object Clone()
         {
-            throw new NotImplementedException();
+            return clone();
         }
 
         public void GetObjectData(SerializationInfo info, StreamingContext context)
         {
-            throw new NotImplementedException();
+            if (info == null) throw new ArgumentNullException(nameof(info));
+            info.AddValue(nameof(type), type);
+            info.AddValue(nameof(flags), flags);
+            info.AddValue(nameof(options), options);
+            info.AddValue(nameof(shape), shape);
+            info.AddValue(nameof(lineWidth), lineWidth);
+            info.AddValue(nameof(label), label);
         }
     }
 }

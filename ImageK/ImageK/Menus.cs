@@ -293,7 +293,16 @@ namespace ImageK
 
             // make	sure "Quit" is the last item in the File menu
             file.DropDownItems.Add(new ToolStripSeparator());
+            addPlugInItem(file, "Page Setup...", "ImageK.Plugin.Filter.Printer(\"setup\")", 0, false);
+            addPlugInItem(file, "Print...", "ImageK.Plugin.Filter.Printer", Keys.P, false);
+            file.DropDownItems.Add(new ToolStripSeparator());
             addPlugInItem(file, "Quit", "ImageK.Plugin.Commands(\"quit\")", 0, false);
+
+            ToolStripMenuItem helpMenu = getMenu("Help");
+            addPlugInItem(helpMenu, "ImageJ Website...", "ImageK.Plugin.BrowserLauncher(\"http://imagej.nih.gov/ij/\")", 0, false);
+            addPlugInItem(helpMenu, "Documentation...", "ImageK.Plugin.BrowserLauncher(\"http://imagej.nih.gov/ij/docs/\")", 0, false);
+            helpMenu.DropDownItems.Add(new ToolStripSeparator());
+            addPlugInItem(helpMenu, "About ImageJ...", "ImageK.Plugin.AboutBox", 0, false);
 
             if (fontSize != 0 || scale > 1.0)
             {
@@ -328,10 +337,7 @@ namespace ImageK
                     if (mbar == null)
                         mbar = new MenuStrip();
                     if (menuName.Equals("Help"))
-                    {
-                        //todo:
-                        // mbar.setHelpMenu(result);
-                    }
+                        mbar.Items.Add(result);
                     else
                         mbar.Items.Add(result);
                     if (menuName.Equals("Window"))
@@ -826,6 +832,16 @@ namespace ImageK
             return _pluginsTable;
         }
 
+        /** Returns an array of installed plugin names, or null if none. */
+        public static string[]? getPlugins()
+        {
+            if (_pluginsTable == null || _pluginsTable.Count == 0)
+                return null;
+            var list = new string[_pluginsTable.Count];
+            _pluginsTable.Keys.CopyTo(list, 0);
+            return list;
+        }
+
         /** Returns the hashtable that associates shortcuts with commands. The keys
         in the hashtable are Integer keycodes, or keycode+200 for uppercase. */
         public static Dictionary<Keys, string> getShortcuts()
@@ -944,6 +960,118 @@ namespace ImageK
         //         ij.setMenuBar(mbar);
         //     popup.setFont(font);
         // }
+
+        public static int getFontSize()
+        {
+            return IJ.isMacintosh() ? 0 : fontSize;
+        }
+
+        public static void setFontSize(int size)
+        {
+            if (size >= 9 && size <= 24)
+            {
+                fontSize = size;
+                Prefs.set(Prefs.MENU_SIZE, fontSize);
+                cachedFont = null;
+            }
+        }
+
+        private static bool tryConvertShortcutKey(string shortcut, out Keys key)
+        {
+            int code = convertShortcutToCode(shortcut);
+            if (code <= 0)
+            {
+                key = Keys.None;
+                return false;
+            }
+            if (code >= 265 && code <= 290)
+                key = (Keys)(code - 200) | Keys.Shift;
+            else
+                key = (Keys)code;
+            return true;
+        }
+
+        /** Returns true if the specified shortcut is already in use. */
+        public static bool shortcutInUse(string shortcut)
+        {
+            if (shortcuts == null || !tryConvertShortcutKey(shortcut, out Keys key))
+                return false;
+            return shortcuts.ContainsKey(key);
+        }
+
+        internal static void ensureInitialized()
+        {
+            if (_pluginsTable == null)
+            {
+                var m = new Menus(null);
+                Prefs.load(m);
+                m.addMenuBar();
+            }
+        }
+
+        /** Installs a plugin or hotkey command dynamically in the specified menu. */
+        public static int installPlugin(string plugin, char menuCode, string command, string shortcut, ImageK ijInstance)
+        {
+            if (_pluginsTable == null)
+                ensureInitialized();
+            if (_pluginsTable == null)
+                return COMMAND_NOT_FOUND;
+            if (_pluginsTable.ContainsKey(command))
+                return COMMAND_IN_USE;
+            if (!tryConvertShortcutKey(shortcut, out Keys fullKey))
+                return INVALID_SHORTCUT;
+            if (shortcuts != null && shortcuts.ContainsKey(fullKey))
+                return SHORTCUT_IN_USE;
+
+            _pluginsTable[command] = plugin;
+            if (shortcuts != null)
+                shortcuts[fullKey] = command;
+
+            bool shift = (fullKey & Keys.Shift) == Keys.Shift;
+            Keys baseKey = fullKey & ~Keys.Shift;
+            ToolStripMenuItem targetMenu = menuCode == SHORTCUTS_MENU
+                ? (shortcutsMenu ?? pluginsMenu)
+                : (menuCode == UTILITIES_MENU ? utilitiesMenu : pluginsMenu);
+            if (targetMenu != null)
+                addItem(targetMenu, command, baseKey, shift);
+            nPlugins++;
+            return NORMAL_RETURN;
+        }
+
+        /** Uninstalls a dynamically installed command or hotkey from Menus. */
+        public static int uninstallPlugin(string command)
+        {
+            if (string.IsNullOrEmpty(command) || _pluginsTable == null)
+                return COMMAND_NOT_FOUND;
+            bool removed = _pluginsTable.Remove(command);
+            if (shortcuts != null)
+            {
+                var keysToRemove = new List<Keys>();
+                foreach (var kv in shortcuts)
+                {
+                    if (string.Equals(kv.Value, command, StringComparison.Ordinal))
+                        keysToRemove.Add(kv.Key);
+                }
+                foreach (var k in keysToRemove)
+                {
+                    shortcuts.Remove(k);
+                    removed = true;
+                }
+            }
+            if (shortcutsMenu != null)
+            {
+                for (int i = shortcutsMenu.DropDownItems.Count - 1; i >= 0; i--)
+                {
+                    if (shortcutsMenu.DropDownItems[i] is ToolStripMenuItem item &&
+                        string.Equals(item.Text, command, StringComparison.Ordinal))
+                    {
+                        shortcutsMenu.DropDownItems.RemoveAt(i);
+                        removed = true;
+                    }
+                }
+            }
+            return removed ? NORMAL_RETURN : NOT_INSTALLED;
+        }
 
         /** Adds a command to the ImageJ menu bar. */
         public static void add(String menuPath, String plugin)

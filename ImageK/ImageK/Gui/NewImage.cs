@@ -262,40 +262,36 @@ namespace ImageK.Gui
 
 		public static ImagePlus createIntImage(string title, int width, int height, int slices, int options)
         {
-            throw new NotImplementedException();
-            // int fill = getFill(options);
-            // int size = getSize(width, height);
-            // if (size < 0) return null;
-            // int[] pixels = new int[size];
-            // IntProcessor ip = new IntProcessor(width, height, pixels);
-            // switch (fill)
-            // {
-            // 	case FILL_RAMP:
-            // 		int[] ramp = new int[width];
-            // 		double inc = ((double)Integer.MAX_VALUE - (double)Integer.MIN_VALUE) / width;
-            // 		for (int i = 0; i < width; i++)
-            // 		{
-            // 			ramp[i] = (int)((double)Integer.MIN_VALUE + i * inc);
-            // 		}
-            // 		for (int y = 0; y < height; y++)
-            // 		{
-            // 			int offset = y * width;
-            // 			for (int x = 0; x < width; x++)
-            // 				pixels[offset++] = ramp[x];
-            // 		}
-            // 		break;
-            //
-            // 	case FILL_NOISE:
-            // 		fillNoiseInt(new IntProcessor(width, height, (int[])pixels));
-            // 		break;
-            // }
-            // ImagePlus imp = new ImagePlus(title, ip);
-            // if (slices > 1)
-            // {
-            // 	boolean ok = createStack(imp, ip, slices, RGB, options);
-            // 	if (!ok) imp = null;
-            // }
-            // return imp;
+            int fill = getFill(options);
+            int size = getSize(width, height);
+            if (size < 0) return null;
+            int[] pixels = new int[size];
+            IntProcessor ip = new IntProcessor(width, height, pixels);
+            switch (fill)
+            {
+                case FILL_RAMP:
+                    int[] ramp = new int[width];
+                    double inc = ((double)int.MaxValue - (double)int.MinValue) / width;
+                    for (int i = 0; i < width; i++)
+                        ramp[i] = (int)((double)int.MinValue + i * inc);
+                    for (int y = 0; y < height; y++)
+                    {
+                        int offset = y * width;
+                        for (int x = 0; x < width; x++)
+                            pixels[offset++] = ramp[x];
+                    }
+                    break;
+                case FILL_NOISE:
+                    fillNoiseInt(ip);
+                    break;
+            }
+            ImagePlus imp = new ImagePlus(title, ip);
+            if (slices > 1)
+            {
+                bool ok = createStack(imp, ip, slices, RGB, options);
+                if (!ok) imp = null;
+            }
+            return imp;
         }
 
 		private static void fillNoiseRGB(ColorProcessor ip, bool sp)
@@ -318,12 +314,16 @@ namespace ImageK.Gui
 
 		private static void fillNoiseInt(ImageProcessor ip)
 		{
-            throw new NotImplementedException();
-			// Random rnd = new Random();
-			// int n = ip.getPixelCount();
-			// double std = ((double)Integer.MAX_VALUE - (double)Integer.MIN_VALUE) * 0.12;
-			// for (int i = 0; i < n; i++)
-			// 	ip.set(i, (int)(rnd.nextGaussian() * std));
+			Random rnd = new Random();
+			int n = ip.getPixelCount();
+			double std = ((double)int.MaxValue - (double)int.MinValue) * 0.12;
+			for (int i = 0; i < n; i++)
+			{
+				double u1 = 1.0 - rnd.NextDouble();
+				double u2 = 1.0 - rnd.NextDouble();
+				double gauss = Math.Sqrt(-2.0 * Math.Log(u1)) * Math.Sin(2.0 * Math.PI * u2);
+				ip.set(i, (int)Math.Clamp(gauss * std, int.MinValue, int.MaxValue));
+			}
 		}
 
 		/** Creates an unsigned short image. */

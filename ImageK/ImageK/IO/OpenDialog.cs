@@ -138,10 +138,10 @@ namespace ImageK.IO
             return path;
         }
 
-        // Uses JFileChooser to display file open dialog box.
+        // Uses OpenFileDialog to display file open dialog box.
         void jOpen(string title, string path, string fileName)
         {
-            throw new NotImplementedException();
+            open(title, path, fileName);
         }
 
         void open(string title, string path, string fileName)

@@ -144,26 +144,52 @@ namespace ImageK.Plugin
 
         private static Roi scaleShape(ShapeRoi roi, double xscale, double yscale, bool centered)
         {
-            throw new NotImplementedException();
-            // Rectangle r = roi.getBounds();
-            // Shape shape = roi.getShape();
-            // AffineTransform at = new AffineTransform();
-            // at.scale(xscale, yscale);
-            // if (!centered)
-            //     at.translate(r.x, r.y);
-            // Shape shape2 = at.createTransformedShape(shape);
-            // Roi roi2 = new ShapeRoi(shape2);
-            // if (centered)
-            // {
-            //     int xbase = (int)(centered ? r.x-(r.width*xscale-r.width)/2.0 : r.x);
-            //     int ybase = (int)(centered ? r.y-(r.height*yscale-r.height)/2.0 : r.y);
-            //     roi2.setLocation(xbase, ybase);
-            // }
-            // roi2.copyAttributes(roi);
-            // double width = roi.getStrokeWidth();
-            // if (width!=0)
-            //     roi2.setStrokeWidth(width*xscale);
-            // return roi2;
+            Rectangle r = roi.getBounds();
+            Shape shape = roi.getShape();
+            GeneralPath gp = new GeneralPath(GeneralPath.WIND_EVEN_ODD);
+            float tx = centered ? 0f : (float)(r.X * xscale);
+            float ty = centered ? 0f : (float)(r.Y * yscale);
+            PathIterator pIter = shape.getPathIterator();
+            float[] coords = new float[6];
+            while (!pIter.isDone())
+            {
+                switch (pIter.currentSegment(coords))
+                {
+                    case PathIterator.SEG_MOVETO:
+                        gp.moveTo((float)(coords[0] * xscale) + tx, (float)(coords[1] * yscale) + ty);
+                        break;
+                    case PathIterator.SEG_LINETO:
+                        gp.lineTo((float)(coords[0] * xscale) + tx, (float)(coords[1] * yscale) + ty);
+                        break;
+                    case PathIterator.SEG_QUADTO:
+                        gp.quadTo(
+                            (float)(coords[0] * xscale) + tx, (float)(coords[1] * yscale) + ty,
+                            (float)(coords[2] * xscale) + tx, (float)(coords[3] * yscale) + ty);
+                        break;
+                    case PathIterator.SEG_CUBICTO:
+                        gp.curveTo(
+                            (float)(coords[0] * xscale) + tx, (float)(coords[1] * yscale) + ty,
+                            (float)(coords[2] * xscale) + tx, (float)(coords[3] * yscale) + ty,
+                            (float)(coords[4] * xscale) + tx, (float)(coords[5] * yscale) + ty);
+                        break;
+                    case PathIterator.SEG_CLOSE:
+                        gp.closePath();
+                        break;
+                }
+                pIter.next();
+            }
+            Roi roi2 = new ShapeRoi(gp);
+            if (centered)
+            {
+                int xbase = (int)(r.X - (r.Width * xscale - r.Width) / 2.0);
+                int ybase = (int)(r.Y - (r.Height * yscale - r.Height) / 2.0);
+                roi2.setLocation(xbase, ybase);
+            }
+            roi2.copyAttributes(roi);
+            double width = roi.getStrokeWidth();
+            if (width != 0)
+                roi2.setStrokeWidth(width * xscale);
+            return roi2;
         }
 
         private static Roi scaleText(TextRoi roi, double xscale, double yscale, bool centered)

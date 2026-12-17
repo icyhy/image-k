@@ -372,9 +372,8 @@ namespace ImageK
                 addImageWindow((ImageWindow)win);
             else
             {
-                //todo:
-                // Menus.insertWindowMenuItem(win);
-                // nonImageList.add(win);
+                if (!nonImageList.Contains(win))
+                    nonImageList.Add(win);
             }
         }
 
@@ -463,9 +462,7 @@ namespace ImageK
                 ImageK ij = IJ.GetInstance();
                 if (index>=0)
                 {
-                    //todo:
-                    // Menus.removeWindowMenuItem(index);
-                    // nonImageList.removeElement(win);
+                    nonImageList.RemoveAt(index);
                 }
                 if (win!=null && win==frontTable)
                     frontTable = null;
@@ -569,27 +566,27 @@ namespace ImageK
         //     return ij!=null && ij.quittingViaMacro();
         // }
         //
-        // /** Activates the next image window on the window list. */
-        // public static void putBehind()
-        // {
-        //     if (IJ.debugMode) IJ.log("putBehind");
-        //     if (imageList.size()<1 || currentWindow==null)
-        //         return;
-        //     int index = imageList.indexOf(currentWindow);
-        //     ImageWindow win = null;
-        //     int count = 0;
-        //     do
-        //     {
-        //         index--;
-        //         if (index<0) index = imageList.size()-1;
-        //         win = (ImageWindow)imageList.get(index);
-        //         if (++count==imageList.size()) return;
-        //     } while (win instanceof HistogramWindow || win instanceof PlotWindow);
-        //     if (win==null) return;
-        //     ImagePlus imp = win.getImagePlus();
-        //     if (imp!=null)
-        //         IJ.selectWindow(imp.getID());
-        // }
+        /** Activates the next image window on the window list. */
+        public static void putBehind()
+        {
+            if (IJ.debugMode) IJ.log("putBehind");
+            if (imageList.Count < 1 || currentWindow == null)
+                return;
+            int index = imageList.IndexOf(currentWindow);
+            ImageWindow win = null;
+            int count = 0;
+            do
+            {
+                index--;
+                if (index < 0) index = imageList.Count - 1;
+                win = imageList[index] as ImageWindow;
+                if (++count == imageList.Count) return;
+            } while (win is HistogramWindow || win is PlotWindow);
+            if (win == null) return;
+            ImagePlus imp = win.getImagePlus();
+            if (imp != null)
+                IJ.selectWindow(imp.getID());
+        }
 
         /** Returns the temporary current image for this thread, or null. */
         public static ImagePlus getTempCurrentImage()

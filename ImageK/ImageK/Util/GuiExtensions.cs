@@ -60,5 +60,10 @@ namespace ImageK.Util
         {
             return new Font(font.Name, size, font.Style);
         }
+
+        public static Font deriveFont(this Font font, int style, float size)
+        {
+            return new Font(font.FontFamily, size, (FontStyle)style);
+        }
     }
 }

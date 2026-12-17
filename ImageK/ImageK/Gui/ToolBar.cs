@@ -1074,6 +1074,8 @@ namespace ImageK.Gui
         /** Returns the name of the current tool. */
         public static string getToolName()
         {
+            if (instance == null)
+                return "rectangle";
             string name = instance.getName(current);
             if (current >= UNUSED && current < instance.getNumTools() && instance.names[current] != null)
                 name = instance.names[current];
@@ -1394,19 +1396,21 @@ namespace ImageK.Gui
         /** Sets the rounded rectangle corner diameter (pixels). */
         public static void setRoundRectArcSize(int size)
         {
-            throw new NotImplementedException();
-            // if (size <= 0)
-            //     rectType = RECT_ROI;
-            // else
-            // {
-            //     arcSize = size;
-            //     Prefs.set(CORNER_DIAMETER, arcSize);
-            // }
-            // repaintTool(RECTANGLE);
-            // ImagePlus imp = WindowManager.getCurrentImage();
-            // Roi roi = imp != null ? imp.getRoi() : null;
-            // if (roi != null && roi.getType() == Roi.RECTANGLE)
-            //     roi.setCornerDiameter(rectType == ROUNDED_RECT_ROI ? arcSize : 0);
+            if (size <= 0)
+            {
+                rectType = RECT_ROI;
+            }
+            else
+            {
+                rectType = ROUNDED_RECT_ROI;
+                arcSize = size;
+                Prefs.set(CORNER_DIAMETER, arcSize);
+            }
+            instance?.repaintTool(RECTANGLE);
+            ImagePlus imp = WindowManager.getCurrentImage();
+            Roi roi = imp != null ? imp.getRoi() : null;
+            if (roi != null && roi.getType() == Roi.RECTANGLE)
+                roi.setCornerDiameter(rectType == ROUNDED_RECT_ROI ? arcSize : 0);
         }
 
         private bool inGap(int x)

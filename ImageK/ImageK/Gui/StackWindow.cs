@@ -146,7 +146,6 @@ namespace ImageK.Gui
         /// </summary>
         /// <param name="sender"></param>
         /// <param name="e"></param>
-        /// <exception cref="NotImplementedException"></exception>
         private void OnMouseWheel(object? sender, MouseEventArgs e)
         {
             //todo:

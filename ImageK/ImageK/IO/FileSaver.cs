@@ -547,7 +547,7 @@ namespace ImageK.IO
         public bool saveAsFits(String path)
         {
             if (!okForFits(imp)) return false;
-            IJ.runPlugIn(imp, "ij.plugin.FITS_Writer", path);
+            IJ.runPlugIn(imp, "ImageK.Plugin.FITS_Writer", path);
             updateImp(fi, FileInfo.FITS);
             return true;
         }

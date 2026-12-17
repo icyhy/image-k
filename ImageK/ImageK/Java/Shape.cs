@@ -263,7 +263,7 @@ namespace ImageK.Java
 
         public PathIterator getPathIterator()
         {
-            throw new NotImplementedException($"PathIterator is not implemented for {GetType().Name}.");
+            throw new NotSupportedException($"PathIterator is not supported for {GetType().Name}.");
         }
 
         public PathIterator getPathIterator(double flatness)

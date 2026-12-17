@@ -1,52 +1,76 @@
-﻿#region << 版 本 注 释 >>
-/*----------------------------------------------------------------
- * 版权所有 (c) 2022 北京超维景生物科技有限公司 保留所有权利。
- * CLR版本：4.0.30319.42000
- * 文件名：Kernel
- * 
- * 创建者：huangyang
- * 电子邮箱：huangyang@tvscope.cn
- * 创建时间：2023/2/8 17:35:09
- * 版本：V1.0.0
- * 描述：
- *
- * ----------------------------------------------------------------
- * 修改人：
- * 时间：
- * 修改说明：
- *
- * 版本：V1.0.1
- *----------------------------------------------------------------*/
-#endregion << 版 本 注 释 >>
-
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+﻿using System;
+using System.IO;
 
 namespace ImageK.IO
 {
-    public class RandomAccessFile
+    public class RandomAccessFile : IDisposable
     {
+        private Stream _stream;
+        private readonly bool _ownsStream;
+
+        public RandomAccessFile()
+        {
+        }
+
+        public RandomAccessFile(string path, string mode)
+        {
+            bool rw = !string.IsNullOrEmpty(mode) && mode.IndexOf('w', StringComparison.OrdinalIgnoreCase) >= 0;
+            _stream = rw
+                ? new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite)
+                : new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            _ownsStream = true;
+        }
+
+        public RandomAccessFile(System.IO.FileInfo file, string mode)
+            : this(file?.FullName ?? throw new ArgumentNullException(nameof(file)), mode)
+        {
+        }
+
+        public RandomAccessFile(Stream stream)
+        {
+            _stream = stream ?? throw new ArgumentNullException(nameof(stream));
+            _ownsStream = false;
+        }
+
         public void Close()
         {
-            throw new NotImplementedException();
+            if (_stream != null && _ownsStream)
+            {
+                _stream.Dispose();
+                _stream = null;
+            }
+        }
+
+        public void Dispose()
+        {
+            Close();
         }
 
         public void seek(long loc)
         {
-            throw new NotImplementedException();
+            if (_stream == null) throw new InvalidOperationException("RandomAccessFile stream is closed.");
+            _stream.Seek(loc, SeekOrigin.Begin);
         }
 
         public long getFilePointer()
         {
-            throw new NotImplementedException();
+            if (_stream == null) throw new InvalidOperationException("RandomAccessFile stream is closed.");
+            return _stream.Position;
+        }
+
+        public long length()
+        {
+            if (_stream == null) throw new InvalidOperationException("RandomAccessFile stream is closed.");
+            return _stream.Length;
         }
 
         public int read(byte[] bytes, int off, int len)
         {
-            throw new NotImplementedException();
+            if (_stream == null) throw new InvalidOperationException("RandomAccessFile stream is closed.");
+            if (bytes == null) throw new ArgumentNullException(nameof(bytes));
+            if (len == 0) return 0;
+            int n = _stream.Read(bytes, off, len);
+            return n == 0 ? -1 : n;
         }
     }
 }

@@ -130,6 +130,9 @@ namespace ImageK.Process
         protected static double seed = Double.NaN;
         protected static Random rnd;
 
+        /** Sets the seed used by the random number generator in noise(). */
+        public static void setRandomSeed(double randomSeed) { seed = randomSeed; rnd = null; }
+
         protected bool _fillValueSet;
 
 

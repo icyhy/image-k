@@ -258,6 +258,7 @@ namespace ImageK
             props["new03"] = "\"Text Window[N]\",ImageK.Plugin.NewPlugin(\"text\")";
             props["new04"] = "\"Internal Clipboard\",ImageK.Plugin.Clipboard(\"show\")";
             props["new05"] = "\"System Clipboard[V]\",ImageK.Plugin.Clipboard(\"showsys\")";
+            props["new06"] = "\"Table...\",ImageK.Plugin.NewPlugin(\"table\")";
 
             // Plugins installed in the File/Import submenu
             props["import01"] = "\"Image Sequence...\",ImageK.Plugin.FolderOpener";
@@ -525,6 +526,15 @@ namespace ImageK
             props["plug-in05"] = "\"Compile and Run...\",ImageK.Plugin.Compiler";
             props["plug-in06"] = "\"Install... [M]\",ImageK.Plugin.PluginInstaller";
 
+            // Plugins installed in the Plugins/New_ submenu
+            props["new_01"] = "\"Macro\",ImageK.Plugin.NewPlugin(\"macro\")";
+            props["new_02"] = "\"JavaScript\",ImageK.Plugin.NewPlugin(\"javascript\")";
+            props["new_03"] = "\"Plugin\",ImageK.Plugin.NewPlugin(\"plugin\")";
+            props["new_04"] = "\"Plugin Filter\",ImageK.Plugin.NewPlugin(\"filter\")";
+            props["new_05"] = "\"Plugin Frame\",ImageK.Plugin.NewPlugin(\"frame\")";
+            props["new_06"] = "\"Plugin Tool\",ImageK.Plugin.NewPlugin(\"plugin-tool\")";
+            props["new_07"] = "\"Macro Tool\",ImageK.Plugin.NewPlugin(\"macro-tool\")";
+
             // Plugins installed in the Plugins/Macros submenu
             props["macros01"] = "\"Install...\",ImageK.Plugin.MacroInstaller";
             props["macros02"] = "\"Run...\",ImageK.Plugin.Macro_Runner";
@@ -610,6 +620,25 @@ namespace ImageK
             return preferencesPath;
         }
 
+        /** Returns the default URL for sample images. */
+        public static string getImagesURL()
+        {
+            return get("images.url", "http://imagej.nih.gov/ij/images/");
+        }
+
+        /** Returns a copy of Control Panel properties stored in IJ_Prefs. */
+        public static Dictionary<string, string> getControlPanelProperties()
+        {
+            var cp = new Dictionary<string, string>();
+            foreach (var kv in ijPrefs)
+            {
+                if (kv.Key.StartsWith(".Control_Panel.", StringComparison.Ordinal) ||
+                    kv.Key.StartsWith("Control_Panel.", StringComparison.Ordinal))
+                    cp[kv.Key] = kv.Value;
+            }
+            return cp;
+        }
+
         /** Retrieves a string from string in IJ_Props or IJ_Prefs.txt. */
         public static string getString(string key)
         {
@@ -672,6 +701,14 @@ namespace ImageK
                     threads = processors;
             }
             return threads;
+        }
+
+        /** Sets the number of threads (1-256). */
+        public static void setThreads(int n)
+        {
+            if (n < 1) n = 1;
+            if (n > 256) n = 256;
+            threads = n;
         }
 
         /** Saves the value of the string <code>text</code> in the preferences
@@ -1070,6 +1107,20 @@ namespace ImageK
         {
             if (!doNotSaveWindowLocations)
                 set(key, loc!=null ? loc.X+","+loc.Y : null);
+        }
+        /** Returns a saved window location, or null if none is stored. */
+        public static Point? getLocation(string key)
+        {
+            string s = getString(key);
+            if (string.IsNullOrEmpty(s))
+                return null;
+            int comma = s.IndexOf(',');
+            if (comma <= 0)
+                return null;
+            if (int.TryParse(s.Substring(0, comma).Trim(), out int x) &&
+                int.TryParse(s.Substring(comma + 1).Trim(), out int y))
+                return new Point(x, y);
+            return null;
         }
 
         /** Save plugin preferences. */

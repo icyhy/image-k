@@ -52,6 +52,7 @@ namespace ImageK
         public const int COMPOSITE = 1, COLOR = 2, GRAYSCALE = 3;
 
         public const string URL = "http://imagej.nih.gov/ij";
+        public const string URL2 = "https://imagej.net/ij";
         public const string VERSION = "1.54";
         private static readonly System.Text.StringBuilder logBuffer = new System.Text.StringBuilder();
         public const Keys ALL_KEYS = Keys.None;
@@ -1342,7 +1343,7 @@ namespace ImageK
             "brush", etc. Returns 'false' if the name is not recognized. */
         public static bool setTool(string name)
         {
-            return ToolBar.getInstance().setTool(name);
+            ToolBar tb = ToolBar.getInstance(); return tb != null && tb.setTool(name);
         }
 
         /** Returns the name of the current tool. */
@@ -1504,6 +1505,45 @@ namespace ImageK
         }
 
         /** Obsolete */
+        /** Traces a region with the wand tool on the current image. */
+        public static void doWand(int x, int y)
+        {
+            doWand(null, x, y, 0.0, null);
+        }
+
+        /** Traces a region with the wand tool using the specified tolerance and mode. */
+        public static void doWand(int x, int y, double tolerance, string mode)
+        {
+            doWand(null, x, y, tolerance, mode);
+        }
+
+        /** Traces a region with the wand tool on the specified image. */
+        public static void doWand(ImagePlus imp, int x, int y, double tolerance, string mode)
+        {
+            if (imp == null)
+                imp = getImage();
+            if (imp == null)
+                return;
+            ImageProcessor ip = imp.getProcessor();
+            if (ip == null)
+                return;
+            Wand w = new Wand(ip);
+            int modeFlags = Wand.LEGACY_MODE;
+            if (mode != null)
+            {
+                if (mode.Contains("4-connected")) modeFlags = Wand.FOUR_CONNECTED;
+                else if (mode.Contains("8-connected")) modeFlags = Wand.EIGHT_CONNECTED;
+            }
+            if (imp.isThreshold() && tolerance == 0.0)
+                w.autoOutline(x, y, ip.getMinThreshold(), ip.getMaxThreshold(), modeFlags);
+            else
+                w.autoOutline(x, y, tolerance, modeFlags);
+            if (w.npoints > 0)
+            {
+                Roi roi = new PolygonRoi(w.xpoints, w.ypoints, w.npoints, Roi.TRACED_ROI);
+                imp.setRoi(roi);
+            }
+        }
         public static void register(Type type)
         {
             if (_ij != null)
@@ -1833,6 +1873,8 @@ namespace ImageK
 
 
         public static string getVersion() => VERSION;
+
+        public static string getFullVersion() => VERSION + ImageK.BUILD;
 
         public static string getLog() => logBuffer.ToString();
 

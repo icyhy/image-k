@@ -46,6 +46,8 @@ namespace ImageK.Plugin
                 showDirectory(arg.Replace("showdir", ""));
             else if (arg.Equals("search"))
                 IJ.run("Find Commands...");
+            else if (arg.Equals("fonts"))
+                new Text().run("");
         }
 
         private static void reset()

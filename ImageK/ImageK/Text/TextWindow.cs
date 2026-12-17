@@ -175,8 +175,9 @@ namespace ImageK.Text
                     this.StartPosition = FormStartPosition.CenterScreen;
                 }
 			}
-			this.Show();
-			WindowManager.setWindow(this);
+            if (IJ.GetInstance() != null)
+                this.Show();
+            WindowManager.setWindow(this);
 		}
 
 		/**

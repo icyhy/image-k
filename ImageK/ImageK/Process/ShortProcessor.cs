@@ -749,7 +749,6 @@ namespace ImageK.Process
         /// Returns a duplicate of this image.
         /// </summary>
         /// <returns></returns>
-        /// <exception cref="NotImplementedException"></exception>
         public override ImageProcessor duplicate()
         {
             ImageProcessor ip2 = createProcessor(width, height);
@@ -865,7 +864,6 @@ namespace ImageK.Process
         /// <param name="dstWidth"></param>
         /// <param name="dstHeight"></param>
         /// <returns></returns>
-        /// <exception cref="NotImplementedException"></exception>
         public override ImageProcessor resize(int dstWidth, int dstHeight)
         {
             if (roiWidth == dstWidth && roiHeight == dstHeight)
@@ -1461,3 +1459,4 @@ namespace ImageK.Process
         }
     }
 }
+
