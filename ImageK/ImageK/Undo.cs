@@ -49,6 +49,8 @@ namespace ImageK
         public const int OVERLAY_ADDITION = 7;
         public const int ROI = 8;
         public const int MACRO = 9;
+        /** Undo of overlay modification */
+        public const int OVERLAY = 10;
 
         private static int whatToUndo = NOTHING;
         private static int imageID;
@@ -59,6 +61,7 @@ namespace ImageK
         private static double displayRangeMin, displayRangeMax;
         private static LUT lutCopy;
         private static Overlay overlayCopy;
+        private static int overlayImageID;
 
         public static void setup(int what, ImagePlus imp)
         {
@@ -125,12 +128,31 @@ namespace ImageK
                 // else
                 //     whatToUndo = NOTHING;
             }
+            else if (what == OVERLAY)
+            {
+                saveOverlay(imp);
+            }
             else
             {
                 ipCopy = null;
                 ImageProcessor ip = imp.getProcessor();
-                lutCopy = (LUT)ip.getLut().Clone();
+                if (ip != null && ip.getLut() != null)
+                    lutCopy = (LUT)ip.getLut().Clone();
             }
+        }
+
+        /** This function should be called from PlugInFilters that modify the overlay prior to the operation.
+         *  For the type 'FILTER', undo of overlays requires that the modified image also has an overlay. */
+        public static void saveOverlay(ImagePlus imp)
+        {
+            Overlay overlay = imp != null ? imp.getOverlay() : null;
+            if (overlay != null)
+            {
+                overlayCopy = overlay.duplicate();
+                overlayImageID = imp.getID();
+            }
+            else
+                overlayCopy = null;
         }
 
 		public static void reset()
@@ -167,7 +189,7 @@ namespace ImageK
 			switch (whatToUndo)
 			{
 				case FILTER:
-					// undoOverlay(imp);
+					undoOverlay(imp, true);
 					ImageProcessor ip = imp.getProcessor();
 					if (ip != null)
 					{
@@ -201,15 +223,35 @@ namespace ImageK
 						else
 							imp.setProcessor(null, ipCopy);
 
-                        if (whatToUndo == COMPOUND_FILTER_DONE)
+                        if (whatToUndo == COMPOUND_FILTER_DONE || whatToUndo == TYPE_CONVERSION)
                         {
-                            undoOverlay(imp);
+                            undoOverlay(imp, true);
                         }
 					}
 					break;
 				case TRANSFORM:
 					if (impCopy != null)
 						imp.setStack(impCopy.getStack());
+					break;
+				case OVERLAY_ADDITION:
+					Overlay overlay = imp.getOverlay();
+					if (overlay == null)
+					{ IJ.beep(); return; }
+					int size = overlay.size();
+					if (size > 0)
+					{
+						overlay.remove(size - 1);
+						imp.draw();
+					}
+					else
+					{
+						IJ.beep();
+						return;
+					}
+					return; //don't reset
+				case OVERLAY:
+					undoOverlay(imp, false);
+					imp.draw();
 					break;
 				// case PASTE:
 				// 	Roi roi = imp.getRoi();
@@ -248,15 +290,16 @@ namespace ImageK
 			reset();
 		}
 
-        private static void undoOverlay(ImagePlus imp)
+        private static void undoOverlay(ImagePlus imp, bool onlyModifyOvly)
         {
-            if (overlayCopy != null)
+            if (overlayCopy != null && imp.getID() == overlayImageID)
             {
                 Overlay overlay = imp.getOverlay();
-                if (overlay != null)
+                if (!onlyModifyOvly || overlay != null)
                 {
                     imp.setOverlay(overlayCopy);
-                    overlayCopy = overlay.duplicate();
+                    if (overlay != null)
+                        overlayCopy = overlay.duplicate();
                 }
             }
         }

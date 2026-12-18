@@ -122,7 +122,7 @@ namespace ImageK.Plugin
         private int lastFrame;
         private bool convertToGray;
         private bool flipVertical;
-        private bool isVirtual;
+        private new bool isVirtual;
 
         private FileStream? raFile;
         private string? raFilePath;

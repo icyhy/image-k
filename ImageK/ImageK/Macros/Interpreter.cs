@@ -2364,6 +2364,12 @@ namespace ImageK.Macros
             return null;
         }
 
+        public static bool isBatchModeRoiManager()
+        {
+            Interpreter? interp = getInstance();
+            return interp != null && isBatchMode() && RoiManager.getRawInstance() == null;
+        }
+
         public static void removeBatchModeImage(ImagePlus? imp)
         {
             if (imageTable != null && imp != null)

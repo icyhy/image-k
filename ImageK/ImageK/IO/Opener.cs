@@ -22,6 +22,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing.Imaging;
+using System.IO.Compression;
 using System.Linq;
 using System.Net.Sockets;
 using System.Text;
@@ -419,6 +420,8 @@ namespace ImageK.IO
                 case BMP:
                     imp = (ImagePlus)IJ.runPlugIn("ImageK.Plugin.BMP_Reader", path);
                     if (imp != null && imp.getWidth() != 0) return imp; else return null;
+                case ZIP:
+                    return openZip(path);
                 case JAVA_OR_TEXT:
                 case TEXT:
                     if (name.EndsWith(".txt", StringComparison.OrdinalIgnoreCase))
@@ -1213,6 +1216,140 @@ namespace ImageK.IO
                 return openFFT(imp);
             else
                 return imp;
+        }
+
+        public void openMultiple()
+        {
+            using var ofd = new System.Windows.Forms.OpenFileDialog
+            {
+                Multiselect = true,
+                InitialDirectory = OpenDialog.getDefaultDirectory() ?? ""
+            };
+            if (ofd.ShowDialog(IJ.GetInstance()) != System.Windows.Forms.DialogResult.OK || ofd.FileNames.Length == 0)
+                return;
+            string dir = Path.GetDirectoryName(ofd.FileNames[0]) ?? "";
+            if (!string.IsNullOrEmpty(dir))
+                OpenDialog.setDefaultDirectory(dir);
+            for (int i = 0; i < ofd.FileNames.Length; i++)
+            {
+                string path = ofd.FileNames[i];
+                open(path);
+                if (i == 0 && Recorder.OnRecord)
+                    Recorder.recordPath("open", path);
+                if (i == 0 && !_error)
+                    Menus.addOpenRecentItem(path);
+            }
+        }
+
+        /** Opens a single TIFF or DICOM contained in a ZIP archive,
+            or a ZIPed collection of ".roi" files created by the ROI manager. */
+        public ImagePlus openZip(string path)
+        {
+            if (string.IsNullOrEmpty(path) || !File.Exists(path))
+                return null;
+            ImagePlus imp = null;
+            try
+            {
+                bool isRoiZip = false;
+                using (FileStream probeFs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+                using (ZipArchive probeArchive = new ZipArchive(probeFs, ZipArchiveMode.Read))
+                {
+                    ZipArchiveEntry probeEntry = probeArchive.Entries.FirstOrDefault(e => !string.IsNullOrEmpty(e.Name));
+                    if (probeEntry == null)
+                        return null;
+                    isRoiZip = probeEntry.Name.EndsWith(".roi", StringComparison.OrdinalIgnoreCase);
+                }
+                if (isRoiZip)
+                {
+                    RoiManager rm = RoiManager.getInstance() ?? RoiManager.getInstance2() ?? new RoiManager();
+                    rm.open(path);
+                    return null;
+                }
+                using FileStream fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+                using ZipArchive archive = new ZipArchive(fs, ZipArchiveMode.Read);
+                ZipArchiveEntry firstEntry = archive.Entries.FirstOrDefault(e => !string.IsNullOrEmpty(e.Name));
+                if (firstEntry == null)
+                    return null;
+                string entryName = firstEntry.Name;
+                if (entryName.EndsWith(".tif", StringComparison.OrdinalIgnoreCase) || entryName.EndsWith(".tiff", StringComparison.OrdinalIgnoreCase))
+                {
+                    string tempDir = Path.Combine(Path.GetTempPath(), "imagek_zip_" + Guid.NewGuid().ToString("N"));
+                    Directory.CreateDirectory(tempDir);
+                    try
+                    {
+                        string tempFile = Path.Combine(tempDir, Path.GetFileName(entryName));
+                        firstEntry.ExtractToFile(tempFile, true);
+                        imp = openTiff(tempDir + Path.DirectorySeparatorChar, Path.GetFileName(entryName));
+                    }
+                    finally
+                    {
+                        try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true); } catch { }
+                    }
+                }
+                else if (entryName.EndsWith(".dcm", StringComparison.OrdinalIgnoreCase))
+                {
+                    string tempDir = Path.Combine(Path.GetTempPath(), "imagek_zip_dcm_" + Guid.NewGuid().ToString("N"));
+                    Directory.CreateDirectory(tempDir);
+                    try
+                    {
+                        ImageStack stack = null;
+                        int count = 0;
+                        foreach (ZipArchiveEntry entry in archive.Entries)
+                        {
+                            if (!entry.Name.EndsWith(".dcm", StringComparison.OrdinalIgnoreCase))
+                                continue;
+                            string tempFile = Path.Combine(tempDir, Path.GetFileName(entry.Name));
+                            entry.ExtractToFile(tempFile, true);
+                            ImagePlus imp2 = (ImagePlus)IJ.runPlugIn("ImageK.Plugin.DICOM", tempFile);
+                            if (imp2 == null || imp2.getWidth() == 0) continue;
+                            count++;
+                            string label = entry.Name;
+                            string info = imp2.getProperty("Info") as string;
+                            if (info != null) label += "\n" + info;
+                            if (count == 1)
+                            {
+                                imp = imp2;
+                                imp.getStack().setSliceLabel(label, 1);
+                            }
+                            else
+                            {
+                                stack = imp.getStack();
+                                stack.addSlice(label, imp2.getProcessor());
+                                imp.setStack(stack);
+                            }
+                        }
+                    }
+                    finally
+                    {
+                        try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true); } catch { }
+                    }
+                }
+                else
+                {
+                    string msg = "This ZIP archive does not contain a TIFF or DICOM file, or ROIs:\n   " + path;
+                    if (_silentMode) IJ.log(msg);
+                    else IJ.error("Opener", msg);
+                    return null;
+                }
+            }
+            catch (Exception e)
+            {
+                IJ.error("Opener", "" + e.Message);
+                return null;
+            }
+            if (imp != null)
+            {
+                FileInfo fi = imp.getOriginalFileInfo();
+                if (fi != null)
+                {
+                    fi.fileFormat = FileInfo.ZIP_ARCHIVE;
+                    fi.fileName = Path.GetFileName(path);
+                    string parent = Path.GetDirectoryName(path);
+                    if (!string.IsNullOrEmpty(parent))
+                        fi.directory = parent + Path.DirectorySeparatorChar;
+                }
+            }
+            return imp;
         }
 
         public ImagePlus deserialize(byte[] bytes)

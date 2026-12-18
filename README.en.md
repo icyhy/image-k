@@ -12,13 +12,14 @@ It preserves the original ImageJ architecture, class/method naming, and comments
 - **Reference Baseline**: `ImageJ 1.54` core source (excluding third-party `Stitching`)
 - **Core Class Coverage**: **339 / 352 (96.3%)** — **339 / 339 (100%)** of portable ImageJ core classes implemented (remaining 13 classes are Java Applet/AWT/JVM-specific and marked N/A)
 - **NotImplementedException Count**: **0** across the entire `ImageK` codebase (verified with automated repository guard test)
-- **Regression Test Suite**: **496 / 496 tests passing** (`dotnet build` 0 errors)
-- **Detailed Inventory & Roadmap**: See [docs/porting-checklist-and-plan.md](docs/porting-checklist-and-plan.md) (Phases 1–9 completed)
+- **Virtual/Override Dispatch Hygiene**: **0** `CS0114`/`CS0108` hidden-method warnings (guarded by reflection test `TestNoHiddenVirtualBaseMethods`)
+- **Regression Test Suite**: **505 / 505 tests passing** (`dotnet build` 0 errors)
+- **Detailed Inventory & Roadmap**: See [docs/porting-checklist-and-plan.md](docs/porting-checklist-and-plan.md) (Phases 1–11 completed; Phases 12–14 method-level deepening in progress)
 
 ## Repository Layout
 
 - `ImageK/` — Main .NET 6 WinForms solution (`ImageK.sln`) and ported codebase
-- `test/ImageK.Tests/` — Zero-dependency automated regression test suite (496 test cases)
+- `test/ImageK.Tests/` — Zero-dependency automated regression test suite (505 test cases)
 - `docs/` — Porting checklist, gap analysis, and phased roadmap
 
 ## Build & Test
@@ -32,6 +33,19 @@ dotnet run --project ../test/ImageK.Tests/ImageK.Tests.csproj
 ```
 
 ## Changelog Highlights
+
+### 2026-12 — Phases 10–11: Polymorphism Fix, Core Algorithms & Method-Level Deepening
+
+Following a method-level cross-audit against `ImageJ 1.54`, completed Phases 10–11 with **0** `NotImplementedException`s, **0** `CS0114`/`CS0108` hidden-virtual warnings, and **505 / 505** regression tests passing:
+
+- **Phase 11 (Core Image Algorithms, Virtual Stacks/ZIP & Selection Plugins)**:
+  - **11.3**: Enabled `RoiEnlarger` (positive/negative enlarge & shrink), `Selection` (`createMask`, `createMaskFromThreshold`, `makeBand`, `addToRoiManager`, `Fit Circle`, `Rotate`, `Translate`), `Duplicator` (hyperstack slice subset extraction, `straightenRotatedRect`, `recordCrop`, `ignoreNextSelection`, `cropOverlay`), `Resizer`/`Scaler` overlay crop/scale and `CompositeImage.copyLuts`, `Clipboard` (STA-safe system clipboard image/text R/W and internal clipboard), `Colors` (`PlugIn` dialog + RGB/Hex/wavelength helpers), and `Convolver.dialogItemChanged`.
+  - **11.2**: Implemented `FileOpener.openProcessor` / `revertToSaved`, `FileInfoVirtualStack` virtual overrides (`getProcessor`, `getSize`, `getSliceLabel`, `deleteSlice`, `getDirectory`, `getFileName`) and safe key lookup, `FileSaver.saveAsZip`, and `Opener.openZip` / `openMultiple` (supporting both TIFF ZIP and multi-ROI ZIP import into `RoiManager`).
+  - **11.1**: Restored `MaximumFinder` (`ExtendedPlugInFilter`, `DialogListener`, all 6 output modes, `getMaxima`, 1D `findMaxima`, watershed) and `EDM` (`makeFloatEDM`, `make16bitEDM`, `toEDM`, `toWatershed`, `run`) for `Distance Map`, `Ultimate Points`, `Watershed`, and `Voronoi` (`Phase11AlgorithmsVirtualStackAndSelectionTests`).
+- **Phase 10 (C# Polymorphic Dispatch & Core Model Completion)**:
+  - **10.3**: Completed `ImagePlus` (`lockSilently`, `isLockedByAnotherThread`, `updateVirtualSlice`, `setDisplayMode`, `setActiveChannels`, `setSliceWithoutUpdate`, `createRoiMask`, `createThresholdMask`, `getAllStatistics`, `revert`, `toggleOverlay`, `resize`), `IJ` (`makeRectangle`/`makeOval`/`makeLine`/`makePoint`, `resetMinAndMax`, foreground/background color, `setSlice`, `openVirtual`, `getLuts`, event listeners, properties, `wrongType`), `Undo.saveOverlay`, `Executer` listener/repeat/`loadLut` helpers, `StackWindow.setSlidersEnabled`, and `Menus.getImageJMenu`.
+  - **10.2**: Implemented 32-bit `IntProcessor`, expanded `AutoThresholder` (`IJDefault`, `Huang2`, `bilevel`, `setBilevelSubractOne`), and added `ImageProcessor` (`hideProgress`, `isThreshold`, `isKillable`, `isGrayscale`).
+  - **10.1**: Eliminated all `CS0114`/`CS0108` virtual hiding warnings across `Roi`, `ImageProcessor`, `ImageStack`/`VirtualStack`, `ImageCanvas`/`PlotCanvas`, `ImageWindow`/`HistogramWindow`, `Recorder`, and `Rectangle2D.Double`; completed `PlotCanvas.isFrozen`, `ShapeRoi.draw`, and `ImageRoi.draw` with reflection guard tests (`Phase10PolymorphismAndCoreModelTests`).
 
 ### 2026-12 — Phases 1–9 Full Core Porting Milestone
 

@@ -1,4 +1,4 @@
-﻿#region << 版 本 注 释 >>
+#region << 版 本 注 释 >>
 /*----------------------------------------------------------------
  * 版权所有 (c) 2022 北京超维景生物科技有限公司 保留所有权利。
  * CLR版本：4.0.30319.42000
@@ -80,7 +80,7 @@ namespace ImageK
         }
 
         /** Adds an image in the form of a pixel array to the end of the stack. */
-        public void addSlice(string sliceLabel, object pixels)
+        public virtual void addSlice(string sliceLabel, object pixels)
         {
             if (pixels == null)
                 throw new ArgumentException("'pixels' is null!");
@@ -137,7 +137,7 @@ namespace ImageK
 
         /** Adds the image in 'ip' to the end of the stack, setting
         the string 'sliceLabel' as the slice metadata. */
-        public void addSlice(string sliceLabel, ImageProcessor ip)
+        public virtual void addSlice(string sliceLabel, ImageProcessor ip)
         {
             ip = convertType(ip);
             if (ip.getWidth() != this._width || ip.getHeight() != this._height)
@@ -188,7 +188,7 @@ namespace ImageK
 
         /** Adds the image in 'ip' to the stack following slice 'n'. Adds
         the slice to the beginning of the stack if 'n' is zero. */
-        public void addSlice(string sliceLabel, ImageProcessor ip, int n)
+        public virtual void addSlice(string sliceLabel, ImageProcessor ip, int n)
         {
             if (n < 0 || n > _nSlices)
                 throw new ArgumentException(outOfRange + n);
@@ -461,7 +461,7 @@ namespace ImageK
         }
 
         /** Frees memory by deleting a few slices from the end of the stack. */
-        public void trim()
+        public virtual void trim()
         {
             int n = (int)Math.Round(Math.Log(_nSlices) + 1.0);
             for (int i = 0; i < n; i++)

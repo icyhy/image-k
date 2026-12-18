@@ -1,4 +1,4 @@
-﻿#region << 版 本 注 释 >>
+#region << 版 本 注 释 >>
 /*----------------------------------------------------------------
  * 版权所有 (c) 2022 北京超维景生物科技有限公司 保留所有权利。
  * 
@@ -57,7 +57,7 @@ namespace ImageK.Gui
 		    bounds = RectangleF.Empty;
 	    }
 
-	    public void draw(Graphics g)
+	    public override void draw(Graphics g)
 	    {
 		    base.draw(g);
 		    if (!overlay)

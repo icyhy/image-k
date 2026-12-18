@@ -177,77 +177,79 @@ namespace ImageK.Plugin.Filter
             int width = ip.getWidth();
             int height = ip.getHeight();
 
-            int backgroundValue = (processType==VORONOI) ?
-                    (background255 ? 0 : (byte)255) : //Voronoi needs EDM of the background
-                    (background255 ? (byte)255 : 0);  //all others do EDM of the foreground
-            if (USES_WATERSHED[processType]) nPasses = 0; //watershed has its own progress bar
-            // FloatProcessor floatEdm = makeFloatEDM(ip, backgroundValue, false);
-            //
-            // ByteProcessor maxIp = null;
-            // if (USES_MAX_FINDER[processType])
-            // {
-            //     //todo:
-            //     // if (processType == VORONOI) floatEdm.multiply(-1); //Voronoi starts from minima of EDM
-            //     // int maxOutputType = USES_WATERSHED[processType] ? MaximumFinder.SEGMENTED : MaximumFinder.SINGLE_POINTS;
-            //     // bool isEDM = processType!=VORONOI;
-            //     // maxIp = maxFinder.findMaxima(floatEdm, MAXFINDER_TOLERANCE,
-            //     //     ImageProcessor.NO_THRESHOLD, maxOutputType, false, isEDM);
-            //     // if (maxIp == null)
-            //     // {  //segmentation cancelled by user?
-            //     //     interrupted = true;
-            //     //     return;
-            //     // }
-            //     // else if (processType != WATERSHED)
-            //     // {
-            //     //     if (processType == VORONOI) floatEdm.multiply(-1);
-            //     //     resetMasked(floatEdm, maxIp, processType == VORONOI ? -1 : 0);
-            //     // }
-            // }
-            //
-            // ImageProcessor outIp = null;
-            // if (processType==WATERSHED)
-            // {
-            //     if (background255) maxIp.invert();
-            //     ip.copyBits(maxIp, 0, 0, Blitter.COPY);
-            //     ip.setBinaryThreshold();
-            // }
-            // else 
-            //     switch (outImageType)
-            //     {          //for all these, output contains the values of the EDM
-            //         case FLOAT:
-            //             outIp = floatEdm;
-            //             break;
-            //         case SHORT:
-            //             floatEdm.setMinAndMax(0.0, 65535.0);
-            //             outIp = floatEdm.convertToShort(true);
-            //             break;
-            //         case BYTE:
-            //             floatEdm.setMinAndMax(0.0, 255.0);
-            //             outIp = floatEdm.convertToByte(true);
-            //             break;
-            //         case BYTE_OVERWRITE:
-            //             ip.setPixels(0, floatEdm);
-            //             if (floatEdm.getMax() > 255.0)
-            //                 ip.resetMinAndMax();        //otherwise we have max of floatEdm
-            //             break;
-            //         default:
-            //             break;
-            //     }
-            //
-            // if (outImageType != BYTE_OVERWRITE)
-            // {   //new output image
-            //     if (outStack==null)
-            //     {
-            //         outImp = new ImagePlus(TITLE_PREFIX[processType]+imp.getShortTitle(), outIp);
-            //     }
-            //     else
-            //     {
-            //         //todO:
-            //         // outStack.setPixels(outIp.getPixels(), pfr.getSliceNumber());
-            //     }
-            //         
-            // }
-        } //public void run
+            int backgroundValue = (processType == VORONOI) ?
+                    (background255 ? 0 : (byte)255) :
+                    (background255 ? (byte)255 : 0);
+            if (USES_WATERSHED[processType]) nPasses = 0;
+            FloatProcessor floatEdm = makeFloatEDM(ip, backgroundValue, false);
+            if (floatEdm == null)
+            {
+                interrupted = true;
+                return;
+            }
+
+            ByteProcessor maxIp = null;
+            if (USES_MAX_FINDER[processType])
+            {
+                if (processType == VORONOI) floatEdm.multiply(-1);
+                int maxOutputType = USES_WATERSHED[processType] ? MaximumFinder.SEGMENTED : MaximumFinder.SINGLE_POINTS;
+                bool isEDM = processType != VORONOI;
+                maxIp = maxFinder.findMaxima(floatEdm, MAXFINDER_TOLERANCE,
+                    ImageProcessor.NO_THRESHOLD, maxOutputType, false, isEDM);
+                if (maxIp == null)
+                {
+                    interrupted = true;
+                    return;
+                }
+                else if (processType != WATERSHED)
+                {
+                    if (processType == VORONOI) floatEdm.multiply(-1);
+                    resetMasked(floatEdm, maxIp, processType == VORONOI ? -1 : 0);
+                }
+            }
+
+            ImageProcessor outIp = null;
+            if (processType == WATERSHED)
+            {
+                if (background255) maxIp.invert();
+                ip.copyBits(maxIp, 0, 0, Blitter.COPY);
+                ip.setBinaryThreshold();
+            }
+            else
+                switch (outImageType)
+                {
+                    case FLOAT:
+                        outIp = floatEdm;
+                        break;
+                    case SHORT:
+                        floatEdm.setMinAndMax(0.0, 65535.0);
+                        outIp = floatEdm.convertToShort(true);
+                        break;
+                    case BYTE:
+                        floatEdm.setMinAndMax(0.0, 255.0);
+                        outIp = floatEdm.convertToByte(true);
+                        break;
+                    case BYTE_OVERWRITE:
+                        ip.setPixels(0, floatEdm);
+                        if (floatEdm.getMax() > 255.0)
+                            ip.resetMinAndMax();
+                        break;
+                    default:
+                        break;
+                }
+
+            if (outImageType != BYTE_OVERWRITE && outIp != null)
+            {
+                if (outStack == null)
+                {
+                    outImp = new ImagePlus(TITLE_PREFIX[processType] + imp.getShortTitle(), outIp);
+                }
+                else
+                {
+                    outStack.setPixels(outIp.getPixels(), pfr != null ? pfr.getSliceNumber() : 1);
+                }
+            }
+        }
 
         /** Prepare the progress bar.
          *  Without calling it or if nPasses=0, no progress bar will be shown.
@@ -265,11 +267,11 @@ namespace ImageK.Plugin.Filter
          *  assigned a value equal to its distance from the nearest
          *  background (zero) pixel.
          */
-        // public void toEDM(ImageProcessor ip)
-        // {
-        //     ip.setPixels(0, makeFloatEDM(ip, 0, false));
-        //     ip.resetMinAndMax();
-        // }
+        public void toEDM(ImageProcessor ip)
+        {
+            ip.setPixels(0, makeFloatEDM(ip, 0, false));
+            ip.resetMinAndMax();
+        }
 
         /** Do watershed segmentation based on the EDM of the
          *  foreground objects (nonzero pixels) in an 8-bit image.
@@ -278,10 +280,10 @@ namespace ImageK.Plugin.Filter
          */
         public void toWatershed(ImageProcessor ip)
         {
-            // FloatProcessor floatEdm = makeFloatEDM(ip, 0, false);
-            // ByteProcessor maxIp = maxFinder.findMaxima(floatEdm, MAXFINDER_TOLERANCE,
-            //         ImageProcessor.NO_THRESHOLD, MaximumFinder.SEGMENTED, false, true);
-            // if (maxIp != null) ip.copyBits(maxIp, 0, 0, Blitter.AND);
+            FloatProcessor floatEdm = makeFloatEDM(ip, 0, false);
+            ByteProcessor maxIp = maxFinder.findMaxima(floatEdm, MAXFINDER_TOLERANCE,
+                    ImageProcessor.NO_THRESHOLD, MaximumFinder.SEGMENTED, false, true);
+            if (maxIp != null) ip.copyBits(maxIp, 0, 0, Blitter.AND);
         }
 
         /** Calculates a 16-bit grayscale Euclidean Distance Map for a binary 8-bit image.
@@ -289,74 +291,73 @@ namespace ImageK.Plugin.Filter
          * its distance from the nearest background (zero) pixel, multiplied by EDM.ONE.
          * For compatibility with previous versions of ImageJ only.
          */
-        // public ShortProcessor make16bitEDM(ImageProcessor ip)
-        // {
-        //     FloatProcessor floatEdm = makeFloatEDM(ip, 0, false);
-        //     floatEdm.setMinAndMax(0, 65535.0/ONE);
-        //     return (ShortProcessor)floatEdm.convertToShort(true);
-        // }
+        public ShortProcessor make16bitEDM(ImageProcessor ip)
+        {
+            FloatProcessor floatEdm = makeFloatEDM(ip, 0, false);
+            floatEdm.setMinAndMax(0, 65535.0 / ONE);
+            return (ShortProcessor)floatEdm.convertToShort(true);
+        }
 
-        // /**
-        //  * Creates the Euclidian Distance Map of a (binary) byte image.
-        //  * @param ip                The input image, not modified; must be a ByteProcessor.
-        //  * @param backgroundValue   Pixels in the input with this value are interpreted as background.
-        //  *                          Note: for pixel value 255, write either -1 or (byte)255.
-        //  * @param edgesAreBackground Whether out-of-image pixels are considered background
-        //  * @return                  The EDM, containing the distances to the nearest background pixel.
-        //  *                          Returns null if the thread is interrupted.
-        //  */
-        // public FloatProcessor makeFloatEDM(ImageProcessor ip, int backgroundValue, bool edgesAreBackground)
-        // {
-        //     int width = ip.getWidth();
-        //     int height = ip.getHeight();
-        //     FloatProcessor fp = new FloatProcessor(width, height);
-        //     byte[] bPixels = (byte[])ip.getPixels();
-        //     float[] fPixels = (float[])fp.getPixels();
-        //     final int progressInterval = 100;
-        //     int nProgressUpdates = height/progressInterval;  //how often the progress bar is updated when passing once through y range
-        //     double progressAddendum = (nProgressUpdates>0) ? 0.5/nProgressUpdates : 0;
-        //
-        //     for (int i = 0; i<width*height; i++)
-        //         if (bPixels[i]!=backgroundValue) fPixels[i] = Float.MAX_VALUE;
-        //
-        //     int[][] pointBufs = new int[2][width];  //two buffers for two passes; low short contains x, high short y
-        //     int yDist = Integer.MAX_VALUE;          //this value is used only if edges are not background
-        //                                             // pass 1 & 2: increasing y
-        //     for (int x = 0; x<width; x++)
-        //     {
-        //         pointBufs[0][x] = NO_POINT;
-        //         pointBufs[1][x] = NO_POINT;
-        //     }
-        //     for (int y = 0; y<height; y++)
-        //     {
-        //         if (edgesAreBackground) yDist = y+1; //distance to nearest background point (along y)
-        //         edmLine(bPixels, fPixels, pointBufs, width, y*width, y, backgroundValue, yDist);
-        //         if (y%progressInterval == 0)
-        //         {
-        //             if (Thread.currentThread().isInterrupted()) return null;
-        //             addProgress(progressAddendum);
-        //         }
-        //     }
-        //     //pass 3 & 4: decreasing y
-        //     for (int x = 0; x<width; x++)
-        //     {
-        //         pointBufs[0][x] = NO_POINT;
-        //         pointBufs[1][x] = NO_POINT;
-        //     }
-        //     for (int y = height-1; y>=0; y--)
-        //     {
-        //         if (edgesAreBackground) yDist = height-y;
-        //         edmLine(bPixels, fPixels, pointBufs, width, y*width, y, backgroundValue, yDist);
-        //         if (y%progressInterval == 0)
-        //         {
-        //             if (Thread.currentThread().isInterrupted()) return null;
-        //             addProgress(progressAddendum);
-        //         }
-        //     }
-        //
-        //     fp.sqrt();
-        //     return fp;
-        // } //public FloatProcessor makeFloatEDM
+        /**
+         * Creates the Euclidian Distance Map of a (binary) byte image.
+         * @param ip                The input image, not modified; must be a ByteProcessor.
+         * @param backgroundValue   Pixels in the input with this value are interpreted as background.
+         *                          Note: for pixel value 255, write either -1 or (byte)255.
+         * @param edgesAreBackground Whether out-of-image pixels are considered background
+         * @return                  The EDM, containing the distances to the nearest background pixel.
+         *                          Returns null if the thread is interrupted.
+         */
+        public FloatProcessor makeFloatEDM(ImageProcessor ip, int backgroundValue, bool edgesAreBackground)
+        {
+            int width = ip.getWidth();
+            int height = ip.getHeight();
+            FloatProcessor fp = new FloatProcessor(width, height);
+            byte[] bPixels = (byte[])ip.getPixels();
+            float[] fPixels = (float[])fp.getPixels();
+            const int progressInterval = 100;
+            int nProgressUpdates = height / progressInterval;
+            double progressAddendum = (nProgressUpdates > 0) ? 0.5 / nProgressUpdates : 0;
+
+            int bgByte = backgroundValue & 0xff;
+            for (int i = 0; i < width * height; i++)
+                if (bPixels[i] != bgByte) fPixels[i] = float.MaxValue;
+
+            int[][] pointBufs = new int[][] { new int[width], new int[width] };
+            int yDist = int.MaxValue;
+            for (int x = 0; x < width; x++)
+            {
+                pointBufs[0][x] = NO_POINT;
+                pointBufs[1][x] = NO_POINT;
+            }
+            for (int y = 0; y < height; y++)
+            {
+                if (edgesAreBackground) yDist = y + 1;
+                edmLine(bPixels, fPixels, pointBufs, width, y * width, y, bgByte, yDist);
+                if (y % progressInterval == 0)
+                {
+                    if (IJ.escapePressed()) return null;
+                    addProgress(progressAddendum);
+                }
+            }
+            for (int x = 0; x < width; x++)
+            {
+                pointBufs[0][x] = NO_POINT;
+                pointBufs[1][x] = NO_POINT;
+            }
+            for (int y = height - 1; y >= 0; y--)
+            {
+                if (edgesAreBackground) yDist = height - y;
+                edmLine(bPixels, fPixels, pointBufs, width, y * width, y, bgByte, yDist);
+                if (y % progressInterval == 0)
+                {
+                    if (IJ.escapePressed()) return null;
+                    addProgress(progressAddendum);
+                }
+            }
+
+            fp.sqrt();
+            return fp;
+        }
 
         // Handle a line; two passes: left-to-right and right-to-left
         private void edmLine(byte[] bPixels, float[] fPixels, int[][] pointBufs, int width,

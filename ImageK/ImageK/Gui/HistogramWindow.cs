@@ -298,7 +298,7 @@ namespace ImageK.Gui
             setup(null);
         }
 
-        public void mouseMoved(int x, int y)
+        public override void mouseMoved(int x, int y)
         {
             ImageProcessor ip = this.imp!=null ? this.imp.getProcessor() : null;
             if (ip==null)

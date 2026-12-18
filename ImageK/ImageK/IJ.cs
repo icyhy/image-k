@@ -92,6 +92,7 @@ namespace ImageK
         private static bool _redirectErrorMessages;
         private static bool suppressPluginNotFoundError;
         private static Dictionary<string,string> commandTable;
+        private static Dictionary<string, object> properties;
         private static List<object> eventListeners = new List<object>();
         private static string lastErrorMessage;
 
@@ -944,10 +945,10 @@ namespace ImageK
         }
 
         /** Opens the specified tiff file as a virtual stack. */
-        // public static ImagePlus openVirtual(String path)
-        // {
-        //     return FileInfoVirtualStack.openVirtual(path);
-        // }
+        public static ImagePlus openVirtual(string path)
+        {
+            return Plugin.FileInfoVirtualStack.openVirtual(path);
+        }
 
         /** Opens an image using a file open dialog and returns it as an ImagePlus object. */
         public static ImagePlus openImage()
@@ -2016,6 +2017,231 @@ namespace ImageK
             ip.setLutAnimation(true);
             img.updateAndDraw();
             Plugin.Frame.ThresholdAdjuster.update();
+        }
+
+        internal static void wrongType(int capabilities, string cmd)
+        {
+            string s = "\"" + cmd + "\" requires an image of type:\n \n";
+            if ((capabilities & Plugin.Filter.BasePlugInFilter.DOES_8G) != 0) s += "    8-bit grayscale\n";
+            if ((capabilities & Plugin.Filter.BasePlugInFilter.DOES_8C) != 0) s += "    8-bit color\n";
+            if ((capabilities & Plugin.Filter.BasePlugInFilter.DOES_16) != 0) s += "    16-bit grayscale\n";
+            if ((capabilities & Plugin.Filter.BasePlugInFilter.DOES_32) != 0) s += "    32-bit (float) grayscale\n";
+            if ((capabilities & Plugin.Filter.BasePlugInFilter.DOES_RGB) != 0) s += "    RGB color\n";
+            error(s);
+        }
+
+        public static void makeRectangle(int x, int y, int width, int height)
+        {
+            if (width <= 0 || height < 0)
+                getImage().deleteRoi();
+            else
+            {
+                ImagePlus img = getImage();
+                if (Macros.Interpreter.isBatchMode())
+                    img.setRoi(new Roi(x, y, width, height), false);
+                else
+                    img.setRoi(x, y, width, height);
+            }
+        }
+
+        public static void makeRectangle(double x, double y, double width, double height)
+        {
+            if (width <= 0 || height < 0)
+                getImage().deleteRoi();
+            else
+                getImage().setRoi(new Roi(x, y, width, height), !Macros.Interpreter.isBatchMode());
+        }
+
+        public static void makeOval(int x, int y, int width, int height)
+        {
+            if (width <= 0 || height < 0)
+                getImage().deleteRoi();
+            else
+            {
+                ImagePlus img = getImage();
+                img.setRoi(new OvalRoi(x, y, width, height));
+            }
+        }
+
+        public static void makeOval(double x, double y, double width, double height)
+        {
+            if (width <= 0 || height < 0)
+                getImage().deleteRoi();
+            else
+                getImage().setRoi(new OvalRoi(x, y, width, height));
+        }
+
+        public static void makeLine(int x1, int y1, int x2, int y2)
+        {
+            getImage().setRoi(new Line(x1, y1, x2, y2));
+        }
+
+        public static void makeLine(double x1, double y1, double x2, double y2)
+        {
+            getImage().setRoi(new Line(x1, y1, x2, y2));
+        }
+
+        public static void makePoint(int x, int y)
+        {
+            ImagePlus img = getImage();
+            Roi roi = img.getRoi();
+            if (shiftKeyDown() && roi != null && roi.getType() == Roi.POINT)
+            {
+                Polygon p = roi.getPolygon();
+                p.addPoint(x, y);
+                img.setRoi(new PointRoi(p.xpoints, p.ypoints, p.npoints));
+                setKeyUp(Keys.Shift);
+            }
+            else if (altKeyDown() && roi != null && roi.getType() == Roi.POINT)
+            {
+                ((PolygonRoi)roi).deleteHandle(x, y);
+                setKeyUp(Keys.Alt);
+            }
+            else
+                img.setRoi(new PointRoi(x, y));
+        }
+
+        public static void makePoint(double x, double y)
+        {
+            ImagePlus img = getImage();
+            Roi roi = img.getRoi();
+            if (shiftKeyDown() && roi != null && roi.getType() == Roi.POINT)
+            {
+                Polygon p = roi.getPolygon();
+                p.addPoint((int)Math.Round(x), (int)Math.Round(y));
+                img.setRoi(new PointRoi(p.xpoints, p.ypoints, p.npoints));
+                setKeyUp(Keys.Shift);
+            }
+            else if (altKeyDown() && roi != null && roi.getType() == Roi.POINT)
+            {
+                ((PolygonRoi)roi).deleteHandle((int)Math.Round(x), (int)Math.Round(y));
+                setKeyUp(Keys.Alt);
+            }
+            else
+                img.setRoi(new PointRoi(x, y));
+        }
+
+        public static void resetMinAndMax()
+        {
+            resetMinAndMax(getImage());
+        }
+
+        public static void resetMinAndMax(ImagePlus img)
+        {
+            img.resetDisplayRange();
+            img.updateAndDraw();
+        }
+
+        public static void setForegroundColor(int red, int green, int blue)
+        {
+            setColor(red, green, blue, true);
+        }
+
+        public static void setBackgroundColor(int red, int green, int blue)
+        {
+            setColor(red, green, blue, false);
+        }
+
+        static void setColor(int red, int green, int blue, bool foreground)
+        {
+            Color c = Color.FromArgb(Math.Clamp(red, 0, 255), Math.Clamp(green, 0, 255), Math.Clamp(blue, 0, 255));
+            if (foreground)
+            {
+                ToolBar.setForegroundColor(c);
+                ImagePlus img = WindowManager.getCurrentImage();
+                if (img != null)
+                    img.getProcessor().setColor(c);
+            }
+            else
+            {
+                ToolBar.setBackgroundColor(c);
+            }
+        }
+
+        public static void setSlice(int slice)
+        {
+            getImage().setSlice(slice);
+        }
+
+        public static string[] getLuts()
+        {
+            var list = new List<string>();
+            var commands = Menus.getCommands();
+            var lutsMenu = Menus.getImageJMenu("Image>Lookup Tables");
+            if (commands != null && lutsMenu != null)
+            {
+                foreach (ToolStripItem item in lutsMenu.DropDownItems)
+                {
+                    string label = item.Text;
+                    if (string.IsNullOrEmpty(label) || label == "-" || label == "Invert LUT" || label == "Apply LUT")
+                        continue;
+                    string cmd = commands.ContainsKey(label) ? commands[label] as string : null;
+                    if (cmd == null || cmd.StartsWith("ImageK.Plugin.LutLoader") || cmd.StartsWith("ij.plugin.LutLoader"))
+                        list.Add(label);
+                }
+            }
+            if (list.Count == 0)
+            {
+                string lutsDir = getDirectory("luts");
+                if (!string.IsNullOrEmpty(lutsDir) && Directory.Exists(lutsDir))
+                {
+                    foreach (string file in Directory.GetFiles(lutsDir, "*.lut"))
+                        list.Add(Path.GetFileNameWithoutExtension(file));
+                }
+            }
+            return list.ToArray();
+        }
+
+        public static void addEventListener(IJEventListener listener)
+        {
+            if (listener != null)
+            {
+                lock (eventListeners)
+                {
+                    if (!eventListeners.Contains(listener))
+                        eventListeners.Add(listener);
+                }
+            }
+        }
+
+        public static void removeEventListener(IJEventListener listener)
+        {
+            if (listener != null)
+            {
+                lock (eventListeners)
+                {
+                    eventListeners.Remove(listener);
+                }
+            }
+        }
+
+        public static void notifyEventListeners(int eventID)
+        {
+            lock (eventListeners)
+            {
+                for (int i = 0; i < eventListeners.Count; i++)
+                {
+                    if (eventListeners[i] is IJEventListener listener)
+                        listener.eventOccurred(eventID);
+                }
+            }
+        }
+
+        public static void setProperty(string key, object value)
+        {
+            if (key == null) return;
+            properties ??= new Dictionary<string, object>();
+            if (value == null)
+                properties.Remove(key);
+            else
+                properties[key] = value;
+        }
+
+        public static object getProperty(string key)
+        {
+            if (key == null || properties == null)
+                return null;
+            return properties.TryGetValue(key, out object val) ? val : null;
         }
 
     }

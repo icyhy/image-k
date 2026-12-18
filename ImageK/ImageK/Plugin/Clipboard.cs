@@ -56,12 +56,12 @@ namespace ImageK.Plugin
                 paste();
             else if (arg.Equals("cut"))
                 copy(true);
-            // else if (arg.Equals("scopy"))
-            //     copyToSystem();
-            // else if (arg.Equals("showsys"))
-            //     showSystemClipboard();
-            // else if (arg.Equals("show"))
-            //     showInternalClipboard();
+            else if (arg.Equals("scopy"))
+                copyToSystem();
+            else if (arg.Equals("showsys"))
+                showSystemClipboard();
+            else if (arg.Equals("show"))
+                showInternalClipboard();
         }
 
         /** Copies the contents of the specified image, or selection, to the system clicpboard. */
@@ -124,36 +124,69 @@ namespace ImageK.Plugin
             else
             {
                 ImagePlus imp = WindowManager.getCurrentImage();
-                if (imp!=null)
+                if (imp != null)
                 {
                     imp.paste();
-                    // if (Recorder.scriptMode())
-                    //     Recorder.recordCall("imp.paste();");
+                    if (Recorder.scriptMode())
+                        Recorder.recordCall("imp.paste();");
                 }
                 else
                 {
-                    // showInternalClipboard();
+                    showInternalClipboard();
                 }
             }
         }
 
+        private static void RunSta(Action action)
+        {
+            if (System.Threading.Thread.CurrentThread.GetApartmentState() == System.Threading.ApartmentState.STA)
+            {
+                action();
+                return;
+            }
+            Exception captured = null;
+            var t = new System.Threading.Thread(() =>
+            {
+                try { action(); }
+                catch (Exception ex) { captured = ex; }
+            });
+            t.SetApartmentState(System.Threading.ApartmentState.STA);
+            t.Start();
+            t.Join();
+            if (captured != null)
+                throw captured;
+        }
+
         void setup()
         {
-            // if (clipboard==null)
-            //     clipboard = Toolkit.getDefaultToolkit().getSystemClipboard();
         }
 
         void copyToSystem()
         {
-            // this.gImp = WindowManager.getCurrentImage();
-            // setup();
-            // try
-            // {
-            //     clipboard.setContents(this, null);
-            // }
-            // catch (Throwable t) { }
-            // if (Recorder.scriptMode())
-            //     Recorder.recordCall("imp.copyToSystem();");
+            ImagePlus imp = gImp != null ? gImp : WindowManager.getCurrentImage();
+            if (imp == null)
+                return;
+            Roi roi = imp.getRoi();
+            if (roi != null && !roi.isLine())
+            {
+                System.Drawing.Rectangle bounds = roi.getBounds();
+                if (!(bounds.X == 0 && bounds.Y == 0 && bounds.Width == imp.getWidth() && bounds.Height == imp.getHeight()))
+                    imp = imp.crop();
+            }
+            bool overlay = imp.getOverlay() != null && !imp.getHideOverlay();
+            if (overlay && !imp.tempOverlay())
+                imp = imp.flatten();
+            System.Drawing.Image img = imp.getImage();
+            if (img != null)
+            {
+                try
+                {
+                    RunSta(() => System.Windows.Forms.Clipboard.SetImage(img));
+                }
+                catch { }
+            }
+            if (Recorder.scriptMode())
+                Recorder.recordCall("imp.copyToSystem();");
         }
 
         void showSystemClipboard()
@@ -162,75 +195,40 @@ namespace ImageK.Plugin
             IJ.ShowStatus("Opening system clipboard...");
             try
             {
-                //todo:
-                // Transferable transferable = clipboard.getContents(null);
-                // boolean imageSupported = transferable.isDataFlavorSupported(DataFlavor.imageFlavor);
-                // boolean textSupported = transferable.isDataFlavorSupported(DataFlavor.stringFlavor);
-                // if (imageSupported)
-                // {
-                //     Image img = (Image)transferable.getTransferData(DataFlavor.imageFlavor);
-                //     if (img==null)
-                //     {
-                //         IJ.error("Unable to convert image on system clipboard");
-                //         IJ.showStatus("");
-                //         return;
-                //     }
-                //     int width = img.getWidth(null);
-                //     int height = img.getHeight(null);
-                //     BufferedImage bi = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
-                //     Graphics g = bi.createGraphics();
-                //     g.drawImage(img, 0, 0, null);
-                //     g.dispose();
-                //     WindowManager.checkForDuplicateName = true;
-                //     new ImagePlus("Clipboard", bi).show();
-                // }
-                // else if (textSupported)
-                // {
-                //     String text = (String)transferable.getTransferData(DataFlavor.stringFlavor);
-                //     if (IJ.isMacintosh())
-                //         text = Tools.fixNewLines(text);
-                //     Editor ed = new Editor();
-                //     ed.setSize(600, 300);
-                //     ed.create("Clipboard", text);
-                //     IJ.showStatus("");
-                // }
-                // else
-                //     IJ.error("Unable to find an image on the system clipboard");
+                System.Drawing.Image img = null;
+                string text = null;
+                RunSta(() =>
+                {
+                    if (System.Windows.Forms.Clipboard.ContainsImage())
+                        img = System.Windows.Forms.Clipboard.GetImage();
+                    else if (System.Windows.Forms.Clipboard.ContainsText())
+                        text = System.Windows.Forms.Clipboard.GetText();
+                });
+
+                if (img != null)
+                {
+                    using var bmp = new System.Drawing.Bitmap(img);
+                    ColorProcessor cp = new ColorProcessor(bmp);
+                    WindowManager.CheckForDuplicateName = true;
+                    new ImagePlus("Clipboard", cp).Show();
+                }
+                else if (text != null)
+                {
+                    if (IJ.isMacintosh())
+                        text = Tools.fixNewLines(text);
+                    Editor ed = new Editor();
+                    ed.Size = new System.Drawing.Size(600, 300);
+                    ed.create("Clipboard", text);
+                    IJ.ShowStatus("");
+                }
+                else
+                    IJ.error("Unable to find an image on the system clipboard");
             }
             catch (Exception e)
             {
                 IJ.handleException(e);
             }
         }
-
-     //    public DataFlavor[] getTransferDataFlavors()
-     //    {
-     //        return new DataFlavor[] { DataFlavor.imageFlavor };
-     //    }
-     //
-     //    public bool isDataFlavorSupported(DataFlavor flavor)
-     //    {
-     //        return DataFlavor.imageFlavor.equals(flavor);
-     //    }
-     //
-     //    public Object getTransferData(DataFlavor flavor)
-     //    {
-		   //  if (!isDataFlavorSupported(flavor))
-			  //   throw new NotSupportedException(flavor.ToString());
-     //        ImagePlus imp = gImp!=null ? gImp : WindowManager.getCurrentImage();
-		   //  if (imp==null)
-			  //   return null;
-		   //  Roi roi = imp.getRoi();
-		   //  if (roi!=null && !roi.isLine()) {
-			  //   Rectangle bounds = roi.getBounds();
-			  //   if (!(bounds.X==0&&bounds.Y==0&&bounds.Width==imp.getWidth()&&bounds.Height==imp.getHeight()))
-				 //    imp = imp.crop();
-		   //  }
-     //        bool overlay = imp.getOverlay()!=null && !imp.getHideOverlay();
-		   //  if (overlay && !imp.tempOverlay())
-			  //   imp = imp.flatten(); 
-		   //  return imp.getImage();
-	    // }
 
         void showInternalClipboard()
         {

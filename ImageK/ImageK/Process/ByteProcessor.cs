@@ -1,4 +1,4 @@
-﻿﻿#region << 版 本 注 释 >>
+﻿#region << 版 本 注 释 >>
 /*----------------------------------------------------------------
  * 版权所有 (c) 2022 北京超维景生物科技有限公司 保留所有权利。
  * CLR版本：4.0.30319.42000
@@ -41,7 +41,7 @@ from "KickAss Java Programming" by Tonny Espeset.
 	    protected byte[] snapshotPixels;
 	    private int bgColor = 255; //white
 	    private bool bgColorSet;
-	    private int min = 0, max = 255;
+	    private new int min = 0, max = 255;
 	    private int binaryCount, binaryBackground;
 
 	    /**Creates a ByteProcessor from an AWT Image. */
@@ -437,7 +437,7 @@ from "KickAss Java Programming" by Tonny Espeset.
 	    }
 
 	    /** Sets the background fill/draw color. */
-	    public void setBackgroundColor(Color color)
+	    public override void setBackgroundColor(Color color)
 	    {
 		    setBackgroundValue(getBestIndex(color));
 	    }

@@ -38,7 +38,7 @@ This is an 32-bit RGB image and methods that operate on that image.. Based on th
 	    protected int[] _pixels;
 	    protected int[] snapshotPixels = null;
 	    private long bgColor = 0xffffff; //white
-	    protected int min = 0, max = 255;
+	    protected new int min = 0, max = 255;
 	    // private WritableRaster rgbRaster;
 	    // private SampleModel rgbSampleModel;
 	    private bool _caSnapshot;
@@ -161,13 +161,13 @@ This is an 32-bit RGB image and methods that operate on that image.. Based on th
 	    }
 
 	    /** Sets the background fill/draw color. */
-	    public void setBackgroundColor(Color color)
+	    public override void setBackgroundColor(Color color)
 	    {
 		    setBackgroundValue(unchecked((int)0xff000000) | (color.R << 16) | (color.G << 8) | color.B);
 	    }
 
 	    /** Sets the fill/draw color, where <code>color</code> is an RGB int. */
-	    public void setColor(int color)
+	    public override void setColor(int color)
 	    {
 		    fgColor = color;
             _fillValueSet = true;
@@ -218,7 +218,7 @@ This is an 32-bit RGB image and methods that operate on that image.. Based on th
 		    setMinAndMax(min, max, 7);
 	    }
 
-	    public void setMinAndMax(double min, double max, int channels)
+	    public virtual void setMinAndMax(double min, double max, int channels)
 	    {
 		    if (max < min)
 			    return;
@@ -1671,7 +1671,7 @@ This is an 32-bit RGB image and methods that operate on that image.. Based on th
 	    }
 
 	    /** Returns 'true' if this is a grayscale image. */
-	    public bool isGrayscale()
+	    public override bool isGrayscale()
 	    {
 		    int c, r, g, b;
 		    for (int i = 0; i < _pixels.Length; i++)

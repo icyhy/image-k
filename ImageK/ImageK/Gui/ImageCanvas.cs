@@ -172,7 +172,7 @@ namespace ImageK.Gui
         }
 
         /** Sets the region of the image (in pixels) to be displayed. */
-        public void setSourceRect(Rectangle r)
+        public virtual void setSourceRect(Rectangle r)
         {
             if (r==null)
                 return;
@@ -846,7 +846,7 @@ namespace ImageK.Gui
             return magnification;
         }
 
-        public void setMagnification(double magnification)
+        public virtual void setMagnification(double magnification)
         {
             setMagnification2(magnification);
         }
@@ -862,7 +862,7 @@ namespace ImageK.Gui
         }
 
         /** Resizes the canvas when the user resizes the window. */
-        internal void resizeCanvas(int width, int height)
+        internal virtual void resizeCanvas(int width, int height)
         {
             if (imp == null) return;
             ImageWindow win = imp.getWindow();
@@ -895,7 +895,7 @@ namespace ImageK.Gui
             }
         }
 
-        public void fitToWindow()
+        public virtual void fitToWindow()
         {
             ImageWindow win = imp.getWindow();
             if (win == null) return;
@@ -995,7 +995,7 @@ namespace ImageK.Gui
             Draw();
         }
 
-        public void unzoom()
+        public virtual void unzoom()
         {
             double imag = imp.getWindow()?.getInitialMagnification() ?? 1.0;
             if (magnification == imag && srcRect.Width == imageWidth && srcRect.Height == imageHeight)
@@ -1014,7 +1014,7 @@ namespace ImageK.Gui
             Draw();
         }
 
-        public void zoom100Percent()
+        public virtual void zoom100Percent()
         {
             if (magnification == 1.0 && srcRect.Width == imageWidth && srcRect.Height == imageHeight)
                 return;

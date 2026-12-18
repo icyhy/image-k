@@ -26,7 +26,7 @@ namespace ImageK
         private LUT[] lut;
         private int currentChannel = -1;
         private int previousChannel;
-        private int currentSlice = 1;
+        private new int currentSlice = 1;
         private int currentFrame = 1;
         private bool singleChannel;
         private readonly bool[] active = new bool[MAX_CHANNELS];

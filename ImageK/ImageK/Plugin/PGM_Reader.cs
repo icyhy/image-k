@@ -11,7 +11,7 @@ namespace ImageK.Plugin
     /** This plugin opens PBM/PGM/PPM (P1-P6) format images. */
     public class PGM_Reader : ImagePlus, PlugIn
     {
-        private int width, height;
+        private new int width, height;
         private bool rawBits;
         private bool sixteenBits;
         private bool isColor;

@@ -322,6 +322,11 @@ namespace ImageK
             return getMenu(menuPath, false);
         }
 
+        public static ToolStripMenuItem getImageJMenu(string menuPath)
+        {
+            return menus != null && menus.TryGetValue(menuPath, out var obj) ? obj as ToolStripMenuItem : getMenu(menuPath);
+        }
+
         private static ToolStripMenuItem getMenu(string menuName, bool readFromProps)
         {
             if (menuName.EndsWith(">"))

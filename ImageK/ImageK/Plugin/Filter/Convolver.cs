@@ -27,7 +27,7 @@ using ImageK.Util;
 namespace ImageK.Plugin.Filter
 {
 	/** This plugin convolves images using user user defined kernels. */
-	public class Convolver : BasePlugInFilter,ExtendedPlugInFilter {
+	public class Convolver : BasePlugInFilter, ExtendedPlugInFilter, DialogListener {
         /** Set this flag if the last preview image may be kept as a result.
 	        For stacks, this flag can lead to out-of-sequence processing of the
 	        slices, irrespective of the <code>PARALLELIZE_STACKS<code> flag.
@@ -106,7 +106,7 @@ namespace ImageK.Plugin.Filter
 		    gd.addPanel(makeButtonPanel(gd));
 		    gd.addCheckbox("Normalize Kernel", normalizeFlag);
 		    gd.addPreviewCheckbox(pfr);
-		    // gd.addDialogListener(this);
+		    gd.addDialogListener(this);
 		    gd.showDialog();
 		    if (gd.wasCanceled())
 			    return DONE;
@@ -119,20 +119,20 @@ namespace ImageK.Plugin.Filter
 		    return IJ.setupDialog(imp, flags);
 	    }
 
-	    // public bool dialogItemChanged(GenericDialog gd, AWTEvent e)
-	    // {
-		   //  kernelText = gd.getNextText();
-		   //  normalizeFlag = gd.getNextBoolean();
-		   //  normalize = normalizeFlag;
-		   //  kernelError = !decodeKernel(kernelText);
-		   //  if (!kernelError)
-		   //  {
-			  //   IJ.ShowStatus("Convolve: " + kw + "x" + kh + " kernel");
-			  //   return true;
-		   //  }
-		   //  else
-			  //   return !gd.isPreviewActive();
-	    // }
+	    public bool dialogItemChanged(GenericDialog gd, EventArgs e)
+	    {
+		    kernelText = gd.getNextText();
+		    normalizeFlag = gd.getNextBoolean();
+		    normalize = normalizeFlag;
+		    kernelError = !decodeKernel(kernelText);
+		    if (!kernelError)
+		    {
+			    IJ.ShowStatus("Convolve: " + kw + "x" + kh + " kernel");
+			    return true;
+		    }
+		    else
+			    return !gd.isPreviewActive();
+	    }
 
 	    bool decodeKernel(String text)
 	    {

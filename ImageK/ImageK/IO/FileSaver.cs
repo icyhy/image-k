@@ -26,6 +26,7 @@ using ImageK.Process;
 using ImageK.Util;
 using System;
 using System.Collections.Generic;
+using System.IO.Compression;
 using System.Linq;
 using System.Text;
 using System.Text.Encodings.Web;
@@ -129,9 +130,8 @@ namespace ImageK.IO
         {
             if (fi.nImages>1)
                 return saveAsTiffStack(path);
-            //todo：
-            // if (imp.getProperty("FHT")!=null && path.Contains("FFT of "))
-            //     setupFFTSave();
+            if (imp.getProperty("FHT") != null && path != null && path.Contains("FFT of "))
+                setupFFTSave();
             fi.info = imp.getInfoProperty();
             String label = imp.hasImageStack() ? imp.getStack().getSliceLabel(1) : null;
             if (label!=null)
@@ -170,22 +170,21 @@ namespace ImageK.IO
             return true;
         }
 
-        // private void setupFFTSave()
-        // {
-        //     Object obj = imp.getProperty("FHT");
-        //     if (obj==null) return;
-        //     FHT fht = (obj is FHT)?(FHT)obj:null;
-        //     if (fht==null) return;
-        //     if (fht.originalColorModel!=null && fht.originalBitDepth!=24)
-        //         fht.setColorModel(fht.originalColorModel);
-        //     ImagePlus imp2 = new ImagePlus(imp.getTitle(), fht);
-        //     imp2.setProperty("Info", imp.getProperty("Info"));
-        //     imp2.setProperties(imp.getPropertiesAsArray());
-        //     imp2.setCalibration(imp.getCalibration());
-        //     imp = imp2;
-        //     fi = imp.getFileInfo();
-        // }
-        //
+        private void setupFFTSave()
+        {
+            object obj = imp.getProperty("FHT");
+            if (obj == null) return;
+            FHT fht = obj as FHT;
+            if (fht == null) return;
+            if (fht.originalColorModel != null && fht.originalBitDepth != 24)
+                fht.setColorModel(fht.originalColorModel);
+            ImagePlus imp2 = new ImagePlus(imp.getTitle(), fht);
+            imp2.setProperty("Info", imp.getProperty("Info"));
+            imp2.setProperties(imp.getPropertiesAsArray());
+            imp2.setCalibration(imp.getCalibration());
+            imp = imp2;
+            fi = imp.getFileInfo();
+        }
         public static byte[][] getOverlay(ImagePlus imp)
         {
             if (imp.getHideOverlay())
@@ -343,77 +342,71 @@ namespace ImageK.IO
                }
            }
         }
-   //
-   //      /** Uses a save file dialog to save the image or stack as a TIFF
-   //          in a ZIP archive. Returns false if the user selects cancel. */
-   //      public bool saveAsZip()
-   //      {
-   //          String path = getPath("TIFF/ZIP", ".zip");
-   //          if (path==null)
-   //              return false;
-   //          else
-   //              return saveAsZip(path);
-   //      }
-   //
-   //      /** Save the image or stack in TIFF/ZIP format using the specified path. */
-   //      public bool saveAsZip(String path)
-   //      {
-   //          if (imp.getProperty("FHT")!=null && path.contains("FFT of "))
-   //              setupFFTSave();
-   //          if (!path.endsWith(".zip"))
-   //              path = path+".zip";
-   //          if (name==null)
-   //              name = imp.getTitle();
-   //          if (name.endsWith(".zip"))
-   //              name = name.substring(0, name.length()-4);
-   //          if (!name.endsWith(".tif"))
-   //              name = name+".tif";
-   //          fi.description = getDescriptionString();
-   //          fi.info = imp.getInfoProperty();
-   //          fi.properties = imp.getPropertiesAsArray();
-   //          if (imp.getProperty(Plot.PROPERTY_KEY) != null)
-   //          {
-   //              Plot plot = (Plot)(imp.getProperty(Plot.PROPERTY_KEY));
-   //              fi.plot = plot.toByteArray();
-   //          }
-   //          fi.roi = RoiEncoder.saveAsByteArray(imp.getRoi());
-   //          fi.overlay = getOverlay(imp);
-   //          fi.sliceLabels = imp.getStack().getSliceLabels();
-   //          if (imp.isComposite()) saveDisplayRangesAndLuts(imp, fi);
-   //          if (fi.nImages>1 && imp.getStack().isVirtual())
-   //              fi.virtualStack = (VirtualStack)imp.getStack();
-   //          DataOutputStream out = null;
-   //          try
-   //          {
-   //              ZipOutputStream zos = new ZipOutputStream(new FileOutputStream(path));
-			// out = new DataOutputStream(new BufferedOutputStream(zos, bsize));
-   //              zos.putNextEntry(new ZipEntry(name));
-   //              TiffEncoder te = new TiffEncoder(fi);
-   //              te.write(out);
-			// out.close();
-   //          }
-   //          catch (IOException e)
-   //          {
-   //              showErrorMessage("saveAsZip", path, e);
-   //              return false;
-   //          }
-   //          finally
-   //          {
-   //              if (out!=null)
-			// 	try {out.close(); } catch (IOException e) { }
-   //          }
-   //          updateImp(fi, FileInfo.TIFF);
-   //          return true;
-   //      }
-   //
-   //      public static boolean okForGif(ImagePlus imp)
-   //      {
-   //          if (imp.getType()==ImagePlus.COLOR_RGB)
-   //              return false;
-   //          else
-   //              return true;
-   //      }
-   //
+        /** Uses a save file dialog to save the image or stack as a TIFF
+            in a ZIP archive. Returns false if the user selects cancel. */
+        public bool saveAsZip()
+        {
+            string path = getPath("TIFF/ZIP", ".zip");
+            if (path == null)
+                return false;
+            return saveAsZip(path);
+        }
+
+        /** Save the image or stack in TIFF/ZIP format using the specified path. */
+        public bool saveAsZip(string path)
+        {
+            if (string.IsNullOrEmpty(path))
+                return false;
+            if (imp.getProperty("FHT") != null && path.Contains("FFT of "))
+                setupFFTSave();
+            if (!path.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+                path += ".zip";
+            string entryName = name;
+            if (string.IsNullOrEmpty(entryName))
+                entryName = imp.getTitle();
+            if (string.IsNullOrEmpty(entryName))
+                entryName = "Untitled";
+            if (entryName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+                entryName = entryName.Substring(0, entryName.Length - 4);
+            if (!entryName.EndsWith(".tif", StringComparison.OrdinalIgnoreCase))
+                entryName += ".tif";
+            fi.description = getDescriptionString();
+            fi.info = imp.getInfoProperty();
+            fi.properties = imp.getPropertiesAsArray();
+            if (imp.getProperty(Plot.PROPERTY_KEY) != null)
+            {
+                Plot plot = (Plot)imp.getProperty(Plot.PROPERTY_KEY);
+                fi.plot = plot.toByteArray();
+            }
+            fi.roi = RoiEncoder.saveAsByteArray(imp.getRoi());
+            fi.overlay = getOverlay(imp);
+            fi.sliceLabels = imp.getStack().getSliceLabels();
+            if (imp.isComposite()) saveDisplayRangesAndLuts(imp, fi);
+            if (fi.nImages > 1 && imp.getStack().isVirtual())
+                fi.virtualStack = (VirtualStack)imp.getStack();
+            try
+            {
+                using FileStream fs = new FileStream(path, FileMode.Create, FileAccess.Write);
+                using ZipArchive archive = new ZipArchive(fs, ZipArchiveMode.Create);
+                ZipArchiveEntry entry = archive.CreateEntry(entryName, CompressionLevel.Optimal);
+                using Stream entryStream = entry.Open();
+                using BinaryWriter bw = new BinaryWriter(entryStream);
+                TiffEncoder te = new TiffEncoder(fi);
+                te.write(bw);
+            }
+            catch (IOException e)
+            {
+                showErrorMessage("saveAsZip", path, e);
+                return false;
+            }
+            updateImp(fi, FileInfo.TIFF);
+            return true;
+        }
+
+        public static bool okForGif(ImagePlus imp)
+        {
+            return imp != null && imp.getType() != ImagePlus.COLOR_RGB;
+        }
         /** Save the image in GIF format using a save file
            dialog. Returns false if the user selects cancel
            or the image is not 8-bits. */
@@ -434,13 +427,11 @@ namespace ImageK.IO
            updateImp(fi, FileInfo.GIF_OR_JPG);
            return true;
         }
-   //
-   //      /** Always returns true. */
-   //      public static boolean okForJpeg(ImagePlus imp)
-   //      {
-   //          return true;
-   //      }
-   //
+        /** Always returns true. */
+        public static bool okForJpeg(ImagePlus imp)
+        {
+            return true;
+        }
         /** Save the image in JPEG format using a save file
            dialog. Returns false if the user selects cancel.
            @see #setJpegQuality
@@ -761,20 +752,6 @@ namespace ImageK.IO
             }
             return true;
         }
-   //
-   //      public void updateImagePlus(String path, int fileFormat)
-   //      {
-   //          if (imp==null || fi==null)
-   //              return;
-   //          if (name==null && path!=null)
-   //          {
-   //              File f = new File(path);
-   //              directory = f.getParent() + File.separator;
-   //              name = f.getName();
-   //          }
-   //          updateImp(fi, fileFormat);
-   //      }
-
         public void updateImagePlus(string path, int fileFormat)
         {
             if (imp == null || fi == null)

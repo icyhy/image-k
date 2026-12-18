@@ -123,17 +123,17 @@ namespace ImageK
         }
 
         /** Does nothing. */
-        public void addSlice(String sliceLabel, Object pixels)
+        public override void addSlice(String sliceLabel, Object pixels)
         {
         }
 
         /** Does nothing.. */
-        public void addSlice(String sliceLabel, ImageProcessor ip)
+        public override void addSlice(String sliceLabel, ImageProcessor ip)
         {
         }
 
         /** Does noting. */
-        public void addSlice(String sliceLabel, ImageProcessor ip, int n)
+        public override void addSlice(String sliceLabel, ImageProcessor ip, int n)
         {
         }
 
@@ -338,18 +338,18 @@ namespace ImageK
         }
 
         /** Does nothing. */
-        public void trim()
+        public override void trim()
         {
         }
 
         /** Returns the path to the directory containing the images. */
-        public String getDirectory()
+        public virtual String getDirectory()
         {
             return IJ.addSeparator(path);
         }
 
         /** Returns the file name of the specified slice, where {@literal 1<=n<=nslices}. */
-        public String getFileName(int n)
+        public virtual String getFileName(int n)
         {
             return names[n-1];
         }

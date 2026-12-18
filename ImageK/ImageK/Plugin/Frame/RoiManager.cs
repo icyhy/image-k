@@ -100,7 +100,7 @@ namespace ImageK.Plugin.Frame
         private bool appendResults;
         private static ResultsTable mmResults, mmResults2;
         private int imageID;
-        private bool allowRecording;
+        private bool allowRecordingFlag;
         private bool recordShowAll = true;
         private bool allowDuplicates;
         private double translateX = 10.0;
@@ -198,8 +198,8 @@ namespace ImageK.Plugin.Frame
         void showWindow()
         {
             ImageK ij = IJ.GetInstance();
-            this.KeyPress += (sender, args) =>
-            KeyDown+= ij.OnKeyPress;
+            if (ij != null)
+                KeyDown += ij.OnKeyPress;
             //todo:
             // addKeyListener(ij);
             // addMouseListener(this);
@@ -319,7 +319,7 @@ namespace ImageK.Plugin.Frame
             }
 
             string command = label;
-            allowRecording = true;
+            allowRecordingFlag = true;
             if (command.Equals("Add [t]"))
                 runCommand("add");
             else if (command.Equals("Update"))
@@ -3511,7 +3511,7 @@ namespace ImageK.Plugin.Frame
         //
         private bool record()
         {
-            return Recorder.OnRecord && allowRecording && !IJ.isMacro();
+            return Recorder.OnRecord && allowRecordingFlag && !IJ.isMacro();
         }
         //
         // private boolean recordInEvent()
@@ -3519,10 +3519,10 @@ namespace ImageK.Plugin.Frame
         //     return Recorder.record && !IJ.isMacro();
         // }
         //
-        // public void allowRecording(boolean allow)
-        // {
-        //     this.allowRecording = allow;
-        // }
+        public void allowRecording(bool allow)
+        {
+            this.allowRecordingFlag = allow;
+        }
         //
         // /* handle double clicking on a ROI. */
         // public void mouseClicked(MouseEvent e)

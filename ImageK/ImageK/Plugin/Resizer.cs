@@ -204,29 +204,28 @@ namespace ImageK.Plugin
 						imp.setStack(null, s2);
 						if (crop && roi != null)
 						{
-							// Overlay overlay = imp.getOverlay();
-							// if (overlay != null && !imp.getHideOverlay())
-							// {
-							// 	Overlay overlay2 = overlay.crop(roi.getBounds());
-							// 	imp.setOverlay(overlay2);
-							// }
+							Overlay overlay = imp.getOverlay();
+							if (overlay != null && !imp.getHideOverlay())
+							{
+								Overlay overlay2 = overlay.crop(roi.getBounds());
+								imp.setOverlay(overlay2);
+							}
 						}
 						else
 						{
 							Overlay overlay = imp.getOverlay();
                             if (overlay != null && !imp.getHideOverlay())
                             {
-								//todo:
-                                // imp.setOverlay(overlay.scale(newWidth / origWidth, newHeight / origHeight));
+                                imp.setOverlay(overlay.scale(newWidth / origWidth, newHeight / origHeight));
 							}
 							else
 								imp.setOverlay(null);
 						}
 						if (restoreRoi && roi != null)
 						{
-							// roi.setLocation(0, 0);
-							// imp.setRoi(roi);
-							// imp.draw();
+							roi.setLocation(0, 0);
+							imp.setRoi(roi);
+							imp.draw();
 						}
 					}
 					if (stackSize > 1 && newSize < stackSize)
@@ -250,16 +249,15 @@ namespace ImageK.Plugin
 			if (imp2 != null && imp2 != imp)
 			{
 				imp.changes = false;
-				//todo:
-				// imp.close();
-				// imp2.show();
+				imp.close();
+				imp2.Show();
 			}
 			else if (crop && (bitDepth == 16 || bitDepth == 32))
 			{
 				imp.setDisplayRange(min, max);
 				imp.updateAndDraw();
 			}
-			// Scaler.record(imp, newWidth, newHeight, 1, interpolationMethod);
+			Scaler.record(imp, newWidth, newHeight, 1, interpolationMethod);
 		}
 
         public ImagePlus zScale(ImagePlus imp, int newDepth, int interpolationMethod)

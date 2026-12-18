@@ -682,12 +682,18 @@ namespace ImageK.Gui
          */
         public void addPreviewCheckbox(PlugInFilterRunner pfr)
         {
+            addPreviewCheckbox(pfr, previewLabel);
+        }
+
+        public void addPreviewCheckbox(PlugInFilterRunner pfr, string label)
+        {
             if (previewCheckbox != null)
                 return;
             ImagePlus imp = WindowManager.getCurrentImage();
             if (imp != null && imp.isComposite() && ((CompositeImage)imp).getMode() == IJ.COMPOSITE)
                 return;
             this.pfr = pfr;
+            previewLabel = string.IsNullOrEmpty(label) ? "Preview" : label;
             addCheckbox(previewLabel, false, true);
         }
 

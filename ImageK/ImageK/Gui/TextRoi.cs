@@ -45,11 +45,11 @@ namespace ImageK.Gui
 	    private string[] theText = new string[MAX_LINES];
 	    private static string name = "SansSerif";
 	    private static FontStyle style = FontStyle.Regular;
-	    private static int size = 18;
+	    private new static int size = 18;
 	    private Font font;
 	    private static bool antialiasedText = true; // global flag used by text tool
 	    private static int globalJustification = LEFT;
-	    private static Color defaultFillColor;
+	    private new static Color defaultFillColor;
 	    private int justification = LEFT;
 	    private double previousMag;
 	    private bool firstChar = true;
@@ -57,7 +57,7 @@ namespace ImageK.Gui
 	    private double angle;  // degrees
 	    private static double defaultAngle;
 	    private static bool firstTime = true;
-	    private Roi previousRoi;
+	    private new Roi previousRoi;
 	    private Graphics fontGraphics;
 	    private static Font defaultFont = IJ.font12;
         private Brush _brush;
@@ -260,7 +260,7 @@ namespace ImageK.Gui
 	     *	@see ij.process.ImageProcessor#setAntialiasedText(boolean)
 	     *	@see ij.process.ImageProcessor#setColor(Color)
 	    */
-	    public void drawPixels(ImageProcessor ip)
+	    public override void drawPixels(ImageProcessor ip)
 	    {
 		    if (!ip.fillValueSet())
 			    ip.setColor(ToolBar.getForegroundColor());
@@ -547,7 +547,7 @@ namespace ImageK.Gui
 	    }
 
 	    /** Sets the default fill (background) color. */
-	    public static void setDefaultFillColor(Color fillColor)
+	    public new static void setDefaultFillColor(Color fillColor)
 	    {
 		    defaultFillColor = fillColor;
 	    }
@@ -784,7 +784,7 @@ namespace ImageK.Gui
 		    }
 	    }
 
-	    public bool isDrawingTool()
+	    public override bool isDrawingTool()
 	    {
 		    return true;
 	    }
@@ -823,7 +823,7 @@ namespace ImageK.Gui
 	    }
 
 	    /** Returns a copy of this TextRoi. */
-	    public object clone()
+	    public override object clone()
 	    {
 		    TextRoi tr = (TextRoi)base.clone();
 		    tr.theText = new string[MAX_LINES];
@@ -832,7 +832,7 @@ namespace ImageK.Gui
 		    return tr;
 	    }
 
-	    public double getAngle()
+	    public override double getAngle()
 	    {
 		    return angle;
 	    }

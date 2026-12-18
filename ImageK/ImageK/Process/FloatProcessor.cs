@@ -1,4 +1,4 @@
-﻿﻿#region << 版 本 注 释 >>
+﻿#region << 版 本 注 释 >>
 /*----------------------------------------------------------------
  * 版权所有 (c) 2022 北京超维景生物科技有限公司 保留所有权利。
  * CLR版本：4.0.30319.42000
@@ -1200,7 +1200,7 @@ namespace ImageK.Process
 	    }
 
 	    /** Sets the background fill/draw color. */
-	    public void setBackgroundColor(Color color)
+	    public override void setBackgroundColor(Color color)
 	    {
 		    int bestIndex = getBestIndex(color);
 		    double value = getMin() + (getMax() - getMin()) * (bestIndex / 255.0);
@@ -1230,7 +1230,7 @@ namespace ImageK.Process
 		    return bgValue;
 	    }
 
-	    public void setLutAnimation(bool lutAnimation)
+	    public override void setLutAnimation(bool lutAnimation)
 	    {
 		    this.lutAnimation = false;
 	    }

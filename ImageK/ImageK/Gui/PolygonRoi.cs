@@ -1755,7 +1755,7 @@ namespace ImageK.Gui
         }
 
         /** Returns the angle in degrees between the first two segments of this polyline.*/
-        public double getAngle()
+        public override double getAngle()
         {
 	        return degrees;
         }
@@ -1892,12 +1892,12 @@ namespace ImageK.Gui
         }
 
         /** Returns the number of points in this selection; equivalent to getPolygon().npoints. */
-        public int size()
+        public override int size()
         {
 	        return xSpline != null ? splinePoints : nPoints;
         }
 
-        public FloatPolygon getInterpolatedPolygon(double interval, bool smooth)
+        public override FloatPolygon getInterpolatedPolygon(double interval, bool smooth)
         {
 	        FloatPolygon p = getFloatPolygon();
 	        if (smooth && (type == TRACED_ROI || type == FREEROI || type == FREELINE))
@@ -1918,13 +1918,13 @@ namespace ImageK.Gui
 	        return base.getInterpolatedPolygon(p, interval, smooth);
         }
 
-        protected int clipRectMargin()
+        protected override int clipRectMargin()
         {
 	        return type == POINT ? 4 : 0;
         }
 
         /** Returns a copy of this PolygonRoi. */
-        public Object clone() {
+        public override Object clone() {
 	        PolygonRoi r = (PolygonRoi)base.clone();
 	        if (xpf != null)
 	        {
@@ -1999,7 +1999,7 @@ namespace ImageK.Gui
 	        maxPoints = newSize;
         }
 
-        public void setLocation(double x, double y)
+        public override void setLocation(double x, double y)
         {
 	        base.setLocation(x, y);
 	        if ((int)x != x || (int)y != y)
@@ -2016,7 +2016,7 @@ namespace ImageK.Gui
 	        }
         }
 
-        public string getDebugInfo()
+        public override string getDebugInfo()
         {
 	        string s = "ROI Debug Properties\n";
 	        s += "	bounds: " + bounds + "\n";

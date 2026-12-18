@@ -881,7 +881,7 @@ namespace ImageK.Plugin.Frame
             bbSet = true;
         }
 
-        public void run(string arg)
+        public override void run(string arg)
         {
             if (!Visible && IJ.GetInstance() != null)
                 Show();

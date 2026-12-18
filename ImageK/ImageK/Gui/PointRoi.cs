@@ -1,4 +1,4 @@
-﻿#region << 版 本 注 释 >>
+#region << 版 本 注 释 >>
 /*----------------------------------------------------------------
  * 版权所有 (c) 2022 北京超维景生物科技有限公司 保留所有权利。
  * 
@@ -59,8 +59,8 @@ namespace ImageK.Gui
         private static string[] counterChoices;
         private static Color[] colors;
         private bool showLabels;
-        private int type = HYBRID;
-        private int size = SMALL;
+        private new int type = HYBRID;
+        private new int size = SMALL;
         private static int defaultCounter;
         private int counter;
         private int nCounters = 1;
@@ -586,7 +586,7 @@ namespace ImageK.Gui
 	        }
         }
 
-        public ImageProcessor getMask()
+        public override ImageProcessor getMask()
         {
 	        ImageProcessor mask = cachedMask;
 	        if (mask != null && mask.getPixels() != null)
@@ -601,7 +601,7 @@ namespace ImageK.Gui
         }
 
         /** Returns true if (x,y) is one of the points in this collection. */
-        public bool contains(int x, int y)
+        public override bool contains(int x, int y)
         {
 	        for (int i = 0; i < nPoints; i++)
 	        {
@@ -715,7 +715,7 @@ namespace ImageK.Gui
         }
 
         /** Always returns true. */
-        public bool subPixelResolution()
+        public override bool subPixelResolution()
         {
 	        return true;
         }
@@ -963,7 +963,7 @@ namespace ImageK.Gui
         /** Returns a point index if it has been at least one second since
 	        the last point was added and the specified screen coordinates are
 	        inside or near a point, otherwise returns -1. */
-        public int isHandle(int sx, int sy)
+        public override int isHandle(int sx, int sy)
         {
 	        if ((DateTime.Now.Ticks- lastPointTime) < 1000L)
 		        return -1;
@@ -989,7 +989,7 @@ namespace ImageK.Gui
         /** Returns the points as an array of Points.
          * Wilhelm Burger: modified to use FloatPolygon for correct point positions.
         */
-        public Point[] getContainedPoints()
+        public override Point[] getContainedPoints()
         {
 	        FloatPolygon p = getFloatPolygon();
 	        Point[] points = new Point[p.npoints];
@@ -999,7 +999,7 @@ namespace ImageK.Gui
         }
 
         /** Returns the points as a FloatPolygon. */
-        public FloatPolygon getContainedFloatPoints()
+        public override FloatPolygon getContainedFloatPoints()
         {
 	        return getFloatPolygon();
         }
@@ -1062,7 +1062,7 @@ namespace ImageK.Gui
         }
 
         /** Returns a copy of this PointRoi. */
-        public object clone() {
+        public override object clone() {
 	        PointRoi r = (PointRoi)base.clone();
 	        if (counters != null)
 	        {
@@ -1127,7 +1127,7 @@ namespace ImageK.Gui
 	        return _addToOverlay;
         }
 
-        public string toString()
+        public override string toString()
         {
 	        if (nPoints > 1)
 		        return ("Roi[Points, count=" + nPoints + "]");

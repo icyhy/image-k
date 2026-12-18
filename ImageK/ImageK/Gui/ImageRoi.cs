@@ -58,32 +58,42 @@ namespace ImageK.Gui
             setStrokeColor(Color.Black);
         }
 
-        public void draw(Graphics g)
+        public override void draw(Graphics g)
         {
-            //todo:
-            // Graphics2D g2d = (Graphics2D)g;
-            // double mag = getMagnification();
-            // int sx2 = screenX(x+width);
-            // int sy2 = screenY(y+height);
-            // Composite saveComposite = null;
-            // if (composite!=null)
-            // {
-            //     saveComposite = g2d.getComposite();
-            //     g2d.setComposite(composite);
-            // }
-            // Image img2 = img;
-            // if (angle!=0.0)
-            // {
-            //     ImageProcessor ip = new ColorProcessor(img);
-            //     ip.setInterpolate(true);
-            //     ip.setBackgroundValue(0.0);
-            //     ip.rotate(angle);
-            //     if (zeroTransparent)
-            //         ip = makeZeroTransparent(ip, true);
-            //     img2 = ip.createImage();
-            // }
-            // g.drawImage(img2, screenX(x), screenY(y), sx2, sy2, 0, 0, img.getWidth(null), img.getHeight(null), null);
-            // if (composite!=null) g2d.setComposite(saveComposite);
+            if (g != null && img != null)
+            {
+                int sx1 = screenX(x);
+                int sy1 = screenY(y);
+                int sx2 = screenX(x + width);
+                int sy2 = screenY(y + height);
+                Image img2 = img;
+                bool disposeRotated = false;
+                if (angle != 0.0)
+                {
+                    ImageProcessor rotatedIp = new ColorProcessor(img);
+                    rotatedIp.setInterpolate(true);
+                    rotatedIp.setBackgroundValue(0.0);
+                    rotatedIp.rotate(angle);
+                    if (zeroTransparent)
+                        rotatedIp = makeZeroTransparent(rotatedIp, true);
+                    img2 = rotatedIp.createImage();
+                    disposeRotated = true;
+                }
+                Rectangle dest = new Rectangle(sx1, sy1, Math.Max(1, sx2 - sx1), Math.Max(1, sy2 - sy1));
+                if (opacity < 1.0)
+                {
+                    using var attrs = new System.Drawing.Imaging.ImageAttributes();
+                    var cm = new System.Drawing.Imaging.ColorMatrix { Matrix33 = (float)opacity };
+                    attrs.SetColorMatrix(cm, System.Drawing.Imaging.ColorMatrixFlag.Default, System.Drawing.Imaging.ColorAdjustType.Bitmap);
+                    g.DrawImage(img2, dest, 0, 0, img2.Width, img2.Height, GraphicsUnit.Pixel, attrs);
+                }
+                else
+                {
+                    g.DrawImage(img2, dest);
+                }
+                if (disposeRotated && !ReferenceEquals(img2, img))
+                    img2.Dispose();
+            }
             if (isActiveOverlayRoi() && !overlay)
                 base.draw(g);
         }
@@ -166,7 +176,7 @@ namespace ImageK.Gui
             return ip;
         }
 
-        public object clone()
+        public override object clone()
         {
             ImageRoi roi2 = (ImageRoi)base.clone();
             ImagePlus imp = new ImagePlus("", img);

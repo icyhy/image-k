@@ -1,4 +1,4 @@
-﻿﻿#region << 版 本 注 释 >>
+﻿#region << 版 本 注 释 >>
 /*----------------------------------------------------------------
  * 版权所有 (c) 2022 北京超维景生物科技有限公司 保留所有权利。
  * CLR版本：4.0.30319.42000
@@ -180,7 +180,7 @@ namespace ImageK.Process
         }
 
         /** Returns the LUT index that's the best match for this color. */
-        public int getBestIndex(Color c)
+        public override int getBestIndex(Color c)
         {
             IndexColorModel icm;
             if (cm == null)
@@ -531,7 +531,7 @@ namespace ImageK.Process
         }
 
         /** Sets the background fill/draw color. */
-        public void setBackgroundColor(Color color)
+        public override void setBackgroundColor(Color color)
         {
             int bestIndex = getBestIndex(color);
             int value = (int)(getMin() + (getMax() - getMin()) * (bestIndex / 255.0));
@@ -1360,7 +1360,7 @@ namespace ImageK.Process
             return histogram;
         }
 
-        void resetPixels(object pixels)
+        protected override void resetPixels(object pixels)
         {
             if (pixels == null)
             {
@@ -1453,7 +1453,7 @@ namespace ImageK.Process
             }
         }
 
-        public bool isSigned16Bit()
+        public override bool isSigned16Bit()
         {
             return cTable != null && cTable[0] == -32768f && cTable[1] == -32767f;
         }

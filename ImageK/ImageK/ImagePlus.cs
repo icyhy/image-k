@@ -1,4 +1,4 @@
-﻿#region << 版 本 注 释 >>
+#region << 版 本 注 释 >>
 /*----------------------------------------------------------------
  * 版权所有 (c) 2022 北京超维景生物科技有限公司 保留所有权利。
  * CLR版本：4.0.30319.42000
@@ -226,18 +226,103 @@ namespace ImageK
          * Beeps, displays a message in the status bar, and returns
          * false if the image is already locked by another thread.
         */
+        public bool lockSilently()
+        {
+            return lockInternal(false);
+        }
+
         public bool Lock()
         {
-            locked = true;
-            return true;
-            //todo:
-            // return lock(true);
+            return lockInternal(true);
+        }
+
+        private bool lockInternal(bool loud)
+        {
+            lock (this)
+            {
+                if (locked)
+                {
+                    if (Thread.CurrentThread == lockingThread)
+                    {
+                        lockedCount++;
+                        return true;
+                    }
+                    if (loud)
+                    {
+                        IJ.beep();
+                        IJ.ShowStatus("\"" + title + "\" is locked");
+                        if (IJ.debugMode) IJ.log(title + " is locked by " + lockingThread + "; refused locking by " + Thread.CurrentThread.Name);
+                        if (IJ.MacroRunning())
+                            IJ.wait(500);
+                    }
+                    return false;
+                }
+                locked = true;
+                lockedCount = 1;
+                lockingThread = Thread.CurrentThread;
+                if (win is StackWindow sw)
+                    sw.setSlidersEnabled(false);
+                return true;
+            }
         }
 
         public void Unlock()
         {
-            locked = false;
-            //todo:
+            lock (this)
+            {
+                if (Thread.CurrentThread == lockingThread && lockedCount > 1)
+                {
+                    lockedCount--;
+                }
+                else
+                {
+                    locked = false;
+                    lockedCount = 0;
+                    lockingThread = null;
+                    if (win is StackWindow sw)
+                        sw.setSlidersEnabled(true);
+                }
+            }
+        }
+
+        public bool isLockedByAnotherThread()
+        {
+            return locked && Thread.CurrentThread != lockingThread;
+        }
+
+        public void updateVirtualSlice()
+        {
+            ImageStack vstack = getStack();
+            if (vstack != null && vstack.isVirtual())
+            {
+                double min = getDisplayRangeMin(), max = getDisplayRangeMax();
+                setProcessor(vstack.getProcessor(getCurrentSlice()));
+                setDisplayRange(min, max);
+            }
+            else
+            {
+                throw new ArgumentException("Virtual stack required");
+            }
+        }
+
+        public void setDisplayMode(int mode)
+        {
+            if (this is CompositeImage ci)
+            {
+                ci.setMode(mode);
+                updateAndDraw();
+            }
+        }
+
+        public void setActiveChannels(string channels)
+        {
+            if (!(this is CompositeImage ci) || channels == null)
+                return;
+            bool[] active = ci.getActiveChannels();
+            for (int i = 0; i < active.Length; i++)
+                active[i] = i < channels.Length && channels[i] == '1';
+            updateAndDraw();
+            Plugin.Frame.Channels.updateChannels();
         }
 
         /** Returns the display mode (IJ.COMPOSITE, IJ.COLOR
@@ -1910,6 +1995,13 @@ namespace ImageK
 
         /** Sets the current hyperstack position without updating the display,
         where 'channel', 'slice' and 'frame' are one-based indexes. */
+        public void setSliceWithoutUpdate(int n)
+        {
+            noUpdateMode = true;
+            setSlice(n);
+            noUpdateMode = false;
+        }
+
         public void setPositionWithoutUpdate(int channel, int slice, int frame)
         {
             noUpdateMode = true;
@@ -2298,9 +2390,57 @@ namespace ImageK
             measurement options (AREA, MEAN, STD_DEV, MODE, MIN_MAX, RECT).
             @see ij.measure.Measurements
         */
+        public ByteProcessor createRoiMask()
+        {
+            Roi roi2 = getRoi();
+            Overlay overlay2 = getOverlay();
+            if (roi2 == null && overlay2 == null)
+                throw new ArgumentException("ROI or overlay required");
+            ByteProcessor mask = new ByteProcessor(getWidth(), getHeight());
+            mask.setColor(255);
+            if (roi2 != null)
+            {
+                mask.fill(roi2);
+            }
+            else if (overlay2 != null)
+            {
+                if (overlay2.size() == 1 && overlay2.get(0) is ImageRoi iRoi)
+                {
+                    ImageProcessor ip2 = iRoi.getProcessor();
+                    if (ip2 != null && ip2.getWidth() == mask.getWidth() && ip2.getHeight() == mask.getHeight())
+                    {
+                        for (int i = 0; i < ip2.getPixelCount(); i++)
+                        {
+                            if (ip2.get(i) != 0)
+                                mask.set(i, 255);
+                        }
+                    }
+                }
+                else
+                {
+                    for (int i = 0; i < overlay2.size(); i++)
+                        mask.fill(overlay2.get(i));
+                }
+            }
+            mask.setThreshold(255, 255, ImageProcessor.NO_LUT_UPDATE);
+            return mask;
+        }
+
+        public ByteProcessor createThresholdMask()
+        {
+            ByteProcessor mask = Plugin.Thresholder.createMask(this);
+            mask.setThreshold(255, 255, ImageProcessor.NO_LUT_UPDATE);
+            return mask;
+        }
+
         public ImageStatistics getStatistics()
         {
             return getStatistics(AREA + MEAN + STD_DEV + MODE + MIN_MAX + RECT);
+        }
+
+        public ImageStatistics getAllStatistics()
+        {
+            return getStatistics(ALL_STATS + LIMIT);
         }
 
         /** Returns an ImageStatistics object generated using the
@@ -2508,6 +2648,50 @@ namespace ImageK
         * @see #crop
         * @see ij.plugin.Duplicator#run
         */
+        public void revert()
+        {
+            if (getStackSize() > 1 && getStack().isVirtual())
+            {
+                int thisSlice = currentSlice;
+                currentSlice = 0;
+                setSlice(thisSlice);
+                return;
+            }
+            IO.FileInfo fi = getOriginalFileInfo();
+            bool isFileInfo = fi != null && fi.fileFormat != IO.FileInfo.UNKNOWN;
+            if (!isFileInfo && url == null)
+                return;
+            if (fi != null && fi.directory == null && url == null)
+                return;
+            if (ij != null && changes && isFileInfo && !Macros.Interpreter.isBatchMode() && !IJ.isMacro() && !IJ.altKeyDown())
+            {
+                if (!IJ.showMessageWithCancel("Revert?", "Revert to saved version of\n\"" + getTitle() + "\"?"))
+                    return;
+            }
+            Roi saveRoi = null;
+            if (roi != null)
+            {
+                roi.endPaste();
+                saveRoi = (Roi)roi.clone();
+            }
+            trimProcessor();
+            new IO.FileOpener(fi).revertToSaved(this);
+            if (Prefs.useInvertingLut && getBitDepth() == 8 && ip != null && !ip.isInvertedLut() && !ip.isColorLut())
+                invertLookupTable();
+            if (getProperty("FHT") != null)
+            {
+                properties?.Remove("FHT");
+                if (getTitle().StartsWith("FFT of "))
+                    setTitle(getTitle().Substring(7));
+            }
+            Plugin.Frame.ContrastAdjuster.update();
+            if (saveRoi != null) setRoi(saveRoi);
+            repaintWindow();
+            IJ.ShowStatus("");
+            changes = false;
+            notifyListeners(UPDATED);
+        }
+
         public ImagePlus duplicate()
         {
             Roi roi = getRoi();
@@ -3586,6 +3770,37 @@ namespace ImageK
         public bool getHideOverlay()
         {
             return hideOverlay;
+        }
+
+        public bool toggleOverlay()
+        {
+            if (getOverlay() != null)
+            {
+                setHideOverlay(!hideOverlay);
+            }
+            else
+            {
+                Plugin.Frame.RoiManager rm = Plugin.Frame.RoiManager.getInstance();
+                if (rm != null)
+                {
+                    setHideOverlay(!hideOverlay);
+                    if (hideOverlay)
+                        rm.runCommand("show none");
+                    else if (rm.getCount() > 0)
+                        rm.runCommand("show all with labels");
+                }
+            }
+            return hideOverlay;
+        }
+
+        public ImagePlus resize(int dstWidth, int dstHeight, string options)
+        {
+            return resize(dstWidth, dstHeight, 1, options);
+        }
+
+        public ImagePlus resize(int dstWidth, int dstHeight, int dstDepth, string options)
+        {
+            return Plugin.Scaler.resize(this, dstWidth, dstHeight, dstDepth, options);
         }
 
         /** Enable/disable use of antialiasing by the flatten() method. */

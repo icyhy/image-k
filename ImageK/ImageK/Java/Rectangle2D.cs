@@ -483,7 +483,7 @@ namespace ImageK.Java
              * {@inheritDoc}
              * @since 1.2
              */
-            public Rectangle2D getBounds2D()
+            public new Rectangle2D getBounds2D()
             {
                 return new Double(x, y, width, height);
             }

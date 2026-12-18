@@ -30,6 +30,7 @@ namespace ImageK.Process
     public class AutoThresholder
     {
         private static string[] mStrings;
+        private bool bilevelSubractOne = true;
 
         public enum Method
         {
@@ -1407,6 +1408,121 @@ namespace ImageK.Process
 				}
 			}
 			return threshold;
+		}
+
+		public int bilevel(int[] data)
+		{
+			int firstNonZero = -1, secondNonZero = -1;
+			int nonZeroCount = 0;
+			for (int i = 0; i < data.Length; i++)
+			{
+				int count = data[i];
+				if (count > 0)
+				{
+					nonZeroCount++;
+					if (nonZeroCount > 2) return -1;
+					if (firstNonZero == -1)
+						firstNonZero = i;
+					else
+						secondNonZero = i;
+				}
+			}
+			if (IJ.debugMode) IJ.log("bilevel: " + nonZeroCount + " " + firstNonZero + " " + secondNonZero);
+			if (nonZeroCount == 1)
+				return firstNonZero - (bilevelSubractOne ? 1 : 0);
+			if (nonZeroCount == 2)
+				return secondNonZero - (bilevelSubractOne ? 1 : 0);
+			return -1;
+		}
+
+		public static int IJDefault(int[] data)
+		{
+			int level;
+			int maxValue = data.Length - 1;
+			double result, sum1, sum2, sum3, sum4;
+
+			int min = 0;
+			while ((data[min] == 0) && (min < maxValue))
+				min++;
+			int max = maxValue;
+			while ((data[max] == 0) && (max > 0))
+				max--;
+			if (min >= max)
+			{
+				level = data.Length / 2;
+				return level;
+			}
+
+			int movingIndex = min;
+			do
+			{
+				sum1 = sum2 = sum3 = sum4 = 0.0;
+				for (int i = min; i <= movingIndex; i++)
+				{
+					sum1 += i * data[i];
+					sum2 += data[i];
+				}
+				for (int i = movingIndex + 1; i <= max; i++)
+				{
+					sum3 += i * data[i];
+					sum4 += data[i];
+				}
+				result = (sum1 / sum2 + sum3 / sum4) / 2.0;
+				movingIndex++;
+			} while ((movingIndex + 1) <= result && movingIndex < max - 1);
+
+			level = (int)Math.Round(result);
+			return level;
+		}
+
+		public static int Huang2(int[] data)
+		{
+			int first, last;
+			for (first = 0; first < data.Length && data[first] == 0; first++) ;
+			for (last = data.Length - 1; last > first && data[last] == 0; last--) ;
+			if (first == last)
+				return 0;
+
+			double[] S = new double[last + 1], W = new double[last + 1];
+			S[0] = data[0];
+			for (int i = Math.Max(1, first); i <= last; i++)
+			{
+				S[i] = S[i - 1] + data[i];
+				W[i] = W[i - 1] + i * data[i];
+			}
+
+			double C = last - first;
+			double[] Smu = new double[last + 1 - first];
+			for (int i = 1; i < Smu.Length; i++)
+			{
+				double mu = 1.0 / (1.0 + Math.Abs(i) / C);
+				Smu[i] = -mu * Math.Log(mu) - (1.0 - mu) * Math.Log(1.0 - mu);
+			}
+
+			int bestThreshold = 0;
+			double bestEntropy = double.MaxValue;
+			for (int threshold = first; threshold <= last; threshold++)
+			{
+				double entropy = 0;
+				int mu = (int)Math.Round(W[threshold] / S[threshold]);
+				for (int i = first; i <= threshold; i++)
+					entropy += Smu[Math.Abs(i - mu)] * data[i];
+				mu = (int)Math.Round((W[last] - W[threshold]) / (S[last] - S[threshold]));
+				for (int i = threshold + 1; i <= last; i++)
+					entropy += Smu[Math.Abs(i - mu)] * data[i];
+
+				if (bestEntropy > entropy)
+				{
+					bestEntropy = entropy;
+					bestThreshold = threshold;
+				}
+			}
+			return bestThreshold;
+		}
+
+		public void setBilevelSubractOne(bool b)
+		{
+			bilevelSubractOne = b;
 		}
 	}
 }

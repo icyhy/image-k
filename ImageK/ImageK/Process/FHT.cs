@@ -14,7 +14,7 @@ namespace ImageK.Process
         private float[] S;
         private int[] bitrev;
         private float[] tempArr;
-        private bool showProgress;
+        private new bool showProgress;
 
         /** Used by the FFT class. */
         public bool quadrantSwapNeeded;

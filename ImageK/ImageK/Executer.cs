@@ -1,4 +1,4 @@
-﻿#region << 版 本 注 释 >>
+#region << 版 本 注 释 >>
 /*----------------------------------------------------------------
  * 版权所有 (c) 2022 北京超维景生物科技有限公司 保留所有权利。
  * CLR版本：4.0.30319.42000
@@ -262,6 +262,52 @@ namespace ImageK
         {
             if (l != null)
                 listeners.Remove(l);
+        }
+
+        public static List<object> getListeners()
+        {
+            return listeners;
+        }
+
+        public static int getListenerCount()
+        {
+            return listeners.Count;
+        }
+
+        public static string getCommand()
+        {
+            return previousCommand;
+        }
+
+        public static void setAsRepeatCommand(string cmd)
+        {
+            previousCommand = cmd;
+        }
+
+        public static bool loadLut(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return false;
+            string lutsDir = IJ.getDirectory("luts");
+            if (string.IsNullOrEmpty(lutsDir)) return false;
+            string[] candidates = new[]
+            {
+                Path.Combine(lutsDir, name.Replace(" ", "_") + ".lut"),
+                Path.Combine(lutsDir, name + ".lut"),
+                Path.Combine(lutsDir, name.ToLowerInvariant().Replace(" ", "_") + ".lut"),
+                Path.Combine(lutsDir, char.ToUpperInvariant(name[0]) + name.Substring(1) + ".lut"),
+                name.Equals("viridis", StringComparison.OrdinalIgnoreCase) ? Path.Combine(lutsDir, "mpl-viridis.lut") : ""
+            };
+            foreach (string path in candidates)
+            {
+                if (!string.IsNullOrEmpty(path) && File.Exists(path))
+                {
+                    string dir = IO.OpenDialog.getLastDirectory();
+                    IJ.open(path);
+                    IO.OpenDialog.setLastDirectory(dir);
+                    return true;
+                }
+            }
+            return false;
         }
     }
 }

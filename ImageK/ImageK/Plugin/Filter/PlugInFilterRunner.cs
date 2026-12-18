@@ -172,9 +172,8 @@ namespace ImageK.Plugin.Filter
 					nPasses *= slicesToDo;
                     if (theFilter is ExtendedPlugInFilter)
                     {
-						//todo:
-                        // ((ExtendedPlugInFilter)theFilter).setNPasses(nPasses);
-					}
+                        ((ExtendedPlugInFilter)theFilter).setNPasses(nPasses);
+                    }
 					int threads = 1;
 					if ((flags & BasePlugInFilter.PARALLELIZE_STACKS) != 0)
 					{

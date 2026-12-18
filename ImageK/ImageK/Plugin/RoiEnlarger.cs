@@ -4,25 +4,21 @@ using ImageK.Plugin.Filter;
 using ImageK.Plugin.Frame;
 using ImageK.Process;
 using System;
-using System.Collections.Generic;
-using System.IO.Packaging;
-using System.Linq;
-using System.Numerics;
-using System.Runtime.Intrinsics.Arm;
-using System.Text;
-using System.Threading.Tasks;
+using System.Collections;
+using System.Drawing;
+using System.Windows.Forms;
 
 namespace ImageK.Plugin
 {
     /** This plugin, which enlarges or shrinks selections, implements the Edit/Selection/Enlarge command. */
-    // public class RoiEnlarger : PlugIn, DialogListener {
-    public class RoiEnlarger : PlugIn {
+    public class RoiEnlarger : PlugIn, DialogListener {
 	    private const string DISTANCE_KEY = "enlarger.distance";
 	    private const string USE_PIXELS_KEY = "enlarger.pixels";
 	    private double defaultDistance = Prefs.get(DISTANCE_KEY, 15); // pixels
         private bool defaultUsePixels = Prefs.get(USE_PIXELS_KEY, false);
         private Calibration cal;
         private Label unitsLabel;
+        private bool lastUsePixels;
 
         public void run(string arg)
         {
@@ -40,28 +36,25 @@ namespace ImageK.Plugin
                 return;
             Prefs.set(DISTANCE_KEY, defaultDistance);
             Prefs.set(USE_PIXELS_KEY, defaultUsePixels);
-            // Roi roi2 = Math.Abs(n)<256 ? enlarge255(roi, n) : enlarge(roi, n);
-            // if (roi2!=null)
-            // {
-            //     imp.setRoi(roi2);
-            //     Roi.setPreviousRoi(roi);
-            //     defaultDistance = n;
-            // }
-            // int pixels = (int)Math.Round(n);
-            //todo:
-            // Recorder.recordCall("RoiEnlarger.enlarge(imp, "+pixels+");");
+            Roi roi2 = Math.Abs(n)<256 ? enlarge255(roi, n) : enlarge(roi, n);
+            if (roi2!=null)
+            {
+                imp.setRoi(roi2);
+                Roi.setPreviousRoi(roi);
+                defaultDistance = n;
+            }
+            int pixels = (int)Math.Round(n);
+            Recorder.recordCall("RoiEnlarger.enlarge(imp, "+pixels+");");
         }
 
         public static void enlarge(ImagePlus imp, int pixels)
         {
             Roi roi = imp.getRoi();
             if (roi==null || roi.isLine() || (roi is PointRoi))
-
                 return;
-            //todo:
-            // Roi roi2 = Math.Abs(pixels)<256 ? enlarge255(roi, pixels) : enlarge(roi, pixels);
-            // if (roi2!=null)
-            //     imp.setRoi(roi2);
+            Roi roi2 = Math.Abs(pixels)<256 ? enlarge255(roi, pixels) : enlarge(roi, pixels);
+            if (roi2!=null)
+                imp.setRoi(roi2);
         }
 
         public double showDialog(ImagePlus imp, double pixels)
@@ -96,8 +89,8 @@ namespace ImageK.Plugin
                 gd.setInsets(5, 0, 0);
                 gd.addMessage(" \n ", null, Color.Red);
             }
-            //todo:
-            // gd.addDialogListener(this);
+            gd.addDialogListener(this);
+            lastUsePixels = usePixels;
             if (xyScaleDifferent && Macro.GetOptions()==null)
                 updateWarning(gd); //in interactive mode only
             gd.showDialog();
@@ -112,33 +105,34 @@ namespace ImageK.Plugin
             return pixels;
         }
 
-        // public bool dialogItemChanged(GenericDialog gd, AWTEvent e)
-        // {
-        //     Vector checkboxes = gd.getCheckboxes();
-        //     Checkbox usePixelsCbx = checkboxes == null ? null : (Checkbox)checkboxes.get(0);
-        //     double n = gd.getNextNumber();
-        //     boolean usePixels = cal.scaled() ? gd.getNextBoolean() : true; //getNextBoolean also needed for macro recorded
-        //     if (e!=null && e.getSource() == usePixelsCbx)
-        //     {
-        //         double pixelWidth = cal.pixelWidth;
-        //         int decimalPlaces = 0;
-        //         if (usePixels)
-        //         {
-        //             n /= pixelWidth;    //scaled to pixels
-        //         }
-        //         else
-        //         {
-        //             n *= pixelWidth;    //pixels to scaled
-        //             decimalPlaces = getDecimalPlaces(pixelWidth, n);
-        //         }
-        //         TextField numberField = (TextField)gd.getNumericFields().get(0);
-        //         numberField.setText(IJ.d2s(n, decimalPlaces));
-        //         if (unitsLabel != null) unitsLabel.setText(usePixels ? "pixels" : cal.getUnits());
-        //         boolean xyScaleDifferent = cal.scaled() && cal.pixelWidth != cal.pixelHeight;
-        //         if (xyScaleDifferent && usePixelsCbx != null) updateWarning(gd);
-        //     }
-        //     return !gd.invalidNumber();
-        // }
+        public bool dialogItemChanged(GenericDialog gd, EventArgs e)
+        {
+            ArrayList checkboxes = gd.getCheckboxes();
+            CheckBox usePixelsCbx = checkboxes == null || checkboxes.Count == 0 ? null : (CheckBox)checkboxes[0];
+            double n = gd.getNextNumber();
+            bool usePixels = cal.scaled() ? gd.getNextBoolean() : true;
+            if (e != null && usePixelsCbx != null && usePixels != lastUsePixels)
+            {
+                lastUsePixels = usePixels;
+                double pixelWidth = cal.pixelWidth;
+                int decimalPlaces = 0;
+                if (usePixels)
+                {
+                    n /= pixelWidth;
+                }
+                else
+                {
+                    n *= pixelWidth;
+                    decimalPlaces = getDecimalPlaces(pixelWidth, n);
+                }
+                TextBox numberField = (TextBox)gd.getNumericFields()[0];
+                numberField.Text = IJ.d2s(n, decimalPlaces);
+                if (unitsLabel != null) unitsLabel.Text = usePixels ? "pixels" : cal.getUnits();
+                bool xyScaleDifferent = cal.scaled() && cal.pixelWidth != cal.pixelHeight;
+                if (xyScaleDifferent && usePixelsCbx != null) updateWarning(gd);
+            }
+            return !gd.invalidNumber();
+        }
 
         private void updateWarning(GenericDialog gd)
         {
@@ -158,151 +152,151 @@ namespace ImageK.Plugin
             return decimalPlaces;
         }
 
-    //         public static Roi enlarge(Roi roi, double pixels)
-    //         {
-    //             if (pixels==0)
-    //                 return roi;
-    //             int type = roi.getType();
-    //             int n = (int)Math.Round(pixels);
-    //             if (type==Roi.RECTANGLE || type==Roi.OVAL)
-    //                 return enlargeRectOrOval(roi, n);
-    //             if (n<0)
-    //                 return shrink(roi, -n);
-    //             Rectangle bounds = roi.getBounds();
-    //             int width = bounds.Width;
-    //             int height = bounds.Height;
-    //             width += 2*n + 2;
-    //             height += 2*n + 2;
-    //             ImageProcessor ip = new ByteProcessor(width, height);
-    //             ip.invert();
-    //             roi.setLocation(n+1, n+1);
-    //             ip.setColor(0);
-    //             ip.fill(roi);
-    //             ip.setThreshold(0, 0, ImageProcessor.NO_LUT_UPDATE);
-    //             Roi roi2 = (new ThresholdToSelection()).convert(ip);
-    //             Rectangle bounds2 = roi2.getBounds();
-    //             int xoffset = bounds2.X - (n+1);
-    //             int yoffset = bounds2.Y - (n+1);
-    //             roi.setLocation(bounds.X, bounds.Y);
-    //             FloatProcessor edm = new EDM().makeFloatEDM(ip, 0, false);
-    //             edm.setThreshold(0, n, ImageProcessor.NO_LUT_UPDATE);
-    //             roi2 = (new ThresholdToSelection()).convert(edm);
-    //             if (roi2==null)
-    //                 return roi;
-    //             roi2.copyAttributes(roi);
-    //             roi2.setLocation(bounds.X-n+xoffset, bounds.Y-n+yoffset);
-    //             if (roi.getStroke()!=null)
-    //                 roi2.setStroke(roi.getStroke());
-    //             return roi2;
-    //         }
-    //
-    //         private static Roi enlargeRectOrOval(Roi roi, int n)
-    //         {
-    //             Rectangle bounds = roi.getBounds();
-    //             bounds.x -= n;
-    //             bounds.y -= n;
-    //             bounds.width += 2*n;
-    //             bounds.height += 2*n;
-    //             if (bounds.width<=0 || bounds.height<=0)
-    //                 return roi;
-    //             Roi roi2 = null;
-    //             if (roi.getType()==Roi.RECTANGLE)
-    //                 roi2 = new Roi(bounds.x, bounds.y, bounds.width, bounds.height);
-    //             else
-    //                 roi2 = new OvalRoi(bounds.x, bounds.y, bounds.width, bounds.height);
-    //             roi2.copyAttributes(roi);
-    //             return roi2;
-    //         }
-    //
-    //     private static Roi shrink(Roi roi, int n)
-    //     {
-    //         Rectangle bounds = roi.getBounds();
-    //         int width = bounds.width + 2;
-    //         int height = bounds.height + 2;
-    //         ImageProcessor ip = new ByteProcessor(width, height);
-    //         roi.setLocation(1, 1);
-    //         ip.setColor(255);
-    //         ip.fill(roi);
-    //         roi.setLocation(bounds.x, bounds.y);
-    //         FloatProcessor edm = new EDM().makeFloatEDM(ip, 0, false);
-    //         edm.setThreshold(n+1, Float.MAX_VALUE, ImageProcessor.NO_LUT_UPDATE);
-    //         Roi roi2 = (new ThresholdToSelection()).convert(edm);
-    //         if (roi2==null)
-    //             return roi;
-    //         Rectangle bounds2 = roi2.getBounds();
-    //         if (bounds2.width<=0 && bounds2.height<=0)
-    //             return roi;
-    //         roi2.copyAttributes(roi);
-    //         roi2.setLocation(bounds.x+bounds2.x-1, bounds.y+bounds2.y-1);
-    //         return roi2;
-    //     }
-    //
-    //     public static Roi enlarge255(Roi roi, double pixels)
-    //     {
-    //         if (pixels==0)
-    //             return roi;
-    //         int type = roi.getType();
-    //         int n = (int)Math.round(pixels);
-    //         if (type==Roi.RECTANGLE || type==Roi.OVAL)
-    //             return enlargeRectOrOval(roi, n);
-    //         if (n<0)
-    //             return shrink255(roi, -n);
-    //         Rectangle bounds = roi.getBounds();
-    //         int width = bounds.width;
-    //         int height = bounds.height;
-    //         width += 2*n + 2;
-    //         height += 2*n + 2;
-    //         ImageProcessor ip = new ByteProcessor(width, height);
-    //         ip.invert();
-    //         roi.setLocation(n+1, n+1);
-    //         ip.setColor(0);
-    //         ip.fill(roi);
-    //         ip.setThreshold(0, 0, ImageProcessor.NO_LUT_UPDATE);
-    //         Roi roi2 = (new ThresholdToSelection()).convert(ip);
-    //         Rectangle bounds2 = roi2.getBounds();
-    //         int xoffset = bounds2.x - (n+1);
-    //         int yoffset = bounds2.y - (n+1);
-    //         roi.setLocation(bounds.x, bounds.y);
-    //         boolean bb = Prefs.blackBackground;
-    //         Prefs.blackBackground = true;
-    //         new EDM().toEDM(ip);
-    //         Prefs.blackBackground = bb;
-    //         ip.setThreshold(0, n, ImageProcessor.NO_LUT_UPDATE);
-    //         roi2 = (new ThresholdToSelection()).convert(ip);
-    //         if (roi2==null)
-    //             return roi;
-    //         roi2.copyAttributes(roi);
-    //         roi2.setLocation(bounds.x-n+xoffset, bounds.y-n+yoffset);
-    //         if (roi.getStroke()!=null)
-    //             roi2.setStroke(roi.getStroke());
-    //         return roi2;
-    //     }
-    //
-    //     private static Roi shrink255(Roi roi, int n)
-    //     {
-    //         Rectangle bounds = roi.getBounds();
-    //         int width = bounds.width + 2;
-    //         int height = bounds.height + 2;
-    //         ImageProcessor ip = new ByteProcessor(width, height);
-    //         roi.setLocation(1, 1);
-    //         ip.setColor(255);
-    //         ip.fill(roi);
-    //         roi.setLocation(bounds.x, bounds.y);
-    //         boolean bb = Prefs.blackBackground;
-    //         Prefs.blackBackground = true;
-    //         new EDM().toEDM(ip);
-    //         Prefs.blackBackground = bb;
-    //         ip.setThreshold(n+1, 255, ImageProcessor.NO_LUT_UPDATE);
-    //         Roi roi2 = (new ThresholdToSelection()).convert(ip);
-    //         if (roi2==null)
-    //             return roi;
-    //         Rectangle bounds2 = roi2.getBounds();
-    //         if (bounds2.width<=0 && bounds2.height<=0)
-    //             return roi;
-    //         roi2.copyAttributes(roi);
-    //         roi2.setLocation(bounds.x+bounds2.x-1, bounds.y+bounds2.y-1);
-    //         return roi2;
-    //     }
+            public static Roi enlarge(Roi roi, double pixels)
+            {
+                if (pixels==0)
+                    return roi;
+                int type = roi.getType();
+                int n = (int)Math.Round(pixels);
+                if (type==Roi.RECTANGLE || type==Roi.OVAL)
+                    return enlargeRectOrOval(roi, n);
+                if (n<0)
+                    return shrink(roi, -n);
+                Rectangle bounds = roi.getBounds();
+                int width = bounds.Width;
+                int height = bounds.Height;
+                width += 2*n + 2;
+                height += 2*n + 2;
+                ImageProcessor ip = new ByteProcessor(width, height);
+                ip.invert();
+                roi.setLocation(n+1, n+1);
+                ip.setColor(0);
+                ip.fill(roi);
+                ip.setThreshold(0, 0, ImageProcessor.NO_LUT_UPDATE);
+                Roi roi2 = (new ThresholdToSelection()).convert(ip);
+                Rectangle bounds2 = roi2.getBounds();
+                int xoffset = bounds2.X - (n+1);
+                int yoffset = bounds2.Y - (n+1);
+                roi.setLocation(bounds.X, bounds.Y);
+                FloatProcessor edm = new EDM().makeFloatEDM(ip, 0, false);
+                edm.setThreshold(0, n, ImageProcessor.NO_LUT_UPDATE);
+                roi2 = (new ThresholdToSelection()).convert(edm);
+                if (roi2==null)
+                    return roi;
+                roi2.copyAttributes(roi);
+                roi2.setLocation(bounds.X-n+xoffset, bounds.Y-n+yoffset);
+                if (roi.getStroke()!=null)
+                    roi2.setStroke(roi.getStroke());
+                return roi2;
+            }
+
+            private static Roi enlargeRectOrOval(Roi roi, int n)
+            {
+                Rectangle bounds = roi.getBounds();
+                bounds.X -= n;
+                bounds.Y -= n;
+                bounds.Width += 2*n;
+                bounds.Height += 2*n;
+                if (bounds.Width<=0 || bounds.Height<=0)
+                    return roi;
+                Roi roi2 = null;
+                if (roi.getType()==Roi.RECTANGLE)
+                    roi2 = new Roi(bounds.X, bounds.Y, bounds.Width, bounds.Height);
+                else
+                    roi2 = new OvalRoi(bounds.X, bounds.Y, bounds.Width, bounds.Height);
+                roi2.copyAttributes(roi);
+                return roi2;
+            }
+
+        private static Roi shrink(Roi roi, int n)
+        {
+            Rectangle bounds = roi.getBounds();
+            int width = bounds.Width + 2;
+            int height = bounds.Height + 2;
+            ImageProcessor ip = new ByteProcessor(width, height);
+            roi.setLocation(1, 1);
+            ip.setColor(255);
+            ip.fill(roi);
+            roi.setLocation(bounds.X, bounds.Y);
+            FloatProcessor edm = new EDM().makeFloatEDM(ip, 0, false);
+            edm.setThreshold(n+1, float.MaxValue, ImageProcessor.NO_LUT_UPDATE);
+            Roi roi2 = (new ThresholdToSelection()).convert(edm);
+            if (roi2==null)
+                return roi;
+            Rectangle bounds2 = roi2.getBounds();
+            if (bounds2.Width<=0 && bounds2.Height<=0)
+                return roi;
+            roi2.copyAttributes(roi);
+            roi2.setLocation(bounds.X+bounds2.X-1, bounds.Y+bounds2.Y-1);
+            return roi2;
+        }
+
+        public static Roi enlarge255(Roi roi, double pixels)
+        {
+            if (pixels==0)
+                return roi;
+            int type = roi.getType();
+            int n = (int)Math.Round(pixels);
+            if (type==Roi.RECTANGLE || type==Roi.OVAL)
+                return enlargeRectOrOval(roi, n);
+            if (n<0)
+                return shrink255(roi, -n);
+            Rectangle bounds = roi.getBounds();
+            int width = bounds.Width;
+            int height = bounds.Height;
+            width += 2*n + 2;
+            height += 2*n + 2;
+            ImageProcessor ip = new ByteProcessor(width, height);
+            ip.invert();
+            roi.setLocation(n+1, n+1);
+            ip.setColor(0);
+            ip.fill(roi);
+            ip.setThreshold(0, 0, ImageProcessor.NO_LUT_UPDATE);
+            Roi roi2 = (new ThresholdToSelection()).convert(ip);
+            Rectangle bounds2 = roi2.getBounds();
+            int xoffset = bounds2.X - (n+1);
+            int yoffset = bounds2.Y - (n+1);
+            roi.setLocation(bounds.X, bounds.Y);
+            bool bb = Prefs.blackBackground;
+            Prefs.blackBackground = true;
+            new EDM().toEDM(ip);
+            Prefs.blackBackground = bb;
+            ip.setThreshold(0, n, ImageProcessor.NO_LUT_UPDATE);
+            roi2 = (new ThresholdToSelection()).convert(ip);
+            if (roi2==null)
+                return roi;
+            roi2.copyAttributes(roi);
+            roi2.setLocation(bounds.X-n+xoffset, bounds.Y-n+yoffset);
+            if (roi.getStroke()!=null)
+                roi2.setStroke(roi.getStroke());
+            return roi2;
+        }
+
+        private static Roi shrink255(Roi roi, int n)
+        {
+            Rectangle bounds = roi.getBounds();
+            int width = bounds.Width + 2;
+            int height = bounds.Height + 2;
+            ImageProcessor ip = new ByteProcessor(width, height);
+            roi.setLocation(1, 1);
+            ip.setColor(255);
+            ip.fill(roi);
+            roi.setLocation(bounds.X, bounds.Y);
+            bool bb = Prefs.blackBackground;
+            Prefs.blackBackground = true;
+            new EDM().toEDM(ip);
+            Prefs.blackBackground = bb;
+            ip.setThreshold(n+1, 255, ImageProcessor.NO_LUT_UPDATE);
+            Roi roi2 = (new ThresholdToSelection()).convert(ip);
+            if (roi2==null)
+                return roi;
+            Rectangle bounds2 = roi2.getBounds();
+            if (bounds2.Width<=0 && bounds2.Height<=0)
+                return roi;
+            roi2.copyAttributes(roi);
+            roi2.setLocation(bounds.X+bounds2.X-1, bounds.Y+bounds2.Y-1);
+            return roi2;
+        }
     //
     }
 

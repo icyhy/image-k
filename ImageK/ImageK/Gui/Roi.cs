@@ -270,7 +270,7 @@ namespace ImageK.Gui
         }
 
         /** Set the location of the ROI in image coordinates. */
-        public void setLocation(double x, double y)
+        public virtual void setLocation(double x, double y)
         {
             setLocation((int)x, (int)y);
             if (NumberUtil.IsInteger(x) && NumberUtil.IsInteger(y))
@@ -508,7 +508,7 @@ namespace ImageK.Gui
 
         /** Returns the convex hull of this Roi as a FloatPolygon.
          *  Coordinates of the convex hull are image pixel coordinates. */
-        public FloatPolygon getFloatConvexHull()
+        public virtual FloatPolygon getFloatConvexHull()
         {
             FloatPolygon fp = getFloatPolygon("");   //no duplicate closing points, no path-separating NaNs needed
             return fp == null ? null : fp.getConvexHull();
@@ -647,7 +647,7 @@ namespace ImageK.Gui
          *  where options may include "close" to add a point to close the outline
          *  if this is an area roi and the outline is not closed yet.
          *  (For ShapeRois, "separate" inserts NaN values between subpaths). */
-        public FloatPolygon getFloatPolygon(string options)
+        public virtual FloatPolygon getFloatPolygon(string options)
         {
             options = options.ToLower();
             bool addPointForClose = options.IndexOf("close") >= 0;
@@ -677,7 +677,7 @@ namespace ImageK.Gui
          * If 'smooth' is true, traced and freehand selections are
          * first smoothed using a 3 point running average.
          */
-        public FloatPolygon getInterpolatedPolygon(double interval, bool smooth)
+        public virtual FloatPolygon getInterpolatedPolygon(double interval, bool smooth)
         {
             FloatPolygon p = (this is Line)?((Line)this).getFloatPoints():getFloatPolygon();
             return getInterpolatedPolygon(p, interval, smooth);
@@ -815,7 +815,7 @@ namespace ImageK.Gui
          * @see #getContainedFloatPoints
          * @see #iterator
          */
-        public Point[] getContainedPoints()
+        public virtual Point[] getContainedPoints()
         {
             Roi roi = this;
             if (isLine())
@@ -838,7 +838,7 @@ namespace ImageK.Gui
          * @see #getContainedPoints
          * @see #iterator
          */
-        public FloatPolygon getContainedFloatPoints()
+        public virtual FloatPolygon getContainedFloatPoints()
         {
             Roi roi2 = this;
             if (isLine())
@@ -1409,7 +1409,7 @@ namespace ImageK.Gui
             clipWidth += m * 2; clipHeight += m * 2;
         }
 
-        protected int clipRectMargin()
+        protected virtual int clipRectMargin()
         {
             return 0;
         }
@@ -2881,7 +2881,7 @@ namespace ImageK.Gui
                 return props.Count;
         }
 
-        public string toString()
+        public virtual string toString()
         {
             return ("Roi["+getTypeAsString()+", x="+x+", y="+y+", width="+width+", height="+height+"]");
         }
@@ -2940,7 +2940,7 @@ namespace ImageK.Gui
         }
 
         /** Overridden by PolygonRoi (angle between first two points), TextRoi (text angle) and Line (line angle). */
-        public double getAngle()
+        public virtual double getAngle()
         {
             return 0.0;
         }
@@ -2961,7 +2961,7 @@ namespace ImageK.Gui
             return _isCursor;
         }
 
-        public string getDebugInfo()
+        public virtual string getDebugInfo()
         {
             return "";
         }
@@ -2994,7 +2994,7 @@ namespace ImageK.Gui
             return stats;
         }
 
-        public FloatPolygon getRotationCenter()
+        public virtual FloatPolygon getRotationCenter()
         {
             FloatPolygon p = new FloatPolygon();
             RectangleF r = getFloatBounds();

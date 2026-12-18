@@ -1,4 +1,4 @@
-﻿﻿#region << 版 本 注 释 >>
+#region << 版 本 注 释 >>
 /*----------------------------------------------------------------
  * 版权所有 (c) 2022 北京超维景生物科技有限公司 保留所有权利。
  * CLR版本：4.0.30319.42000
@@ -145,6 +145,12 @@ namespace ImageK.Process
                 progressBar.show(percentDone);
         }
 
+        /** @deprecated */
+        protected void hideProgress()
+        {
+            showProgress(1.0);
+        }
+
         /** Assigns a progress bar to this processor. Set 'pb' to
         null to disable the progress bar. */
         public void setProgressBar(Gui.ProgressBar pb)
@@ -190,6 +196,12 @@ namespace ImageK.Process
         public bool getInterpolate()
         {
             return interpolate;
+        }
+
+        /** @deprecated */
+        public bool isKillable()
+        {
+            return false;
         }
         #endregion
 
@@ -940,6 +952,12 @@ namespace ImageK.Process
             return maxThreshold;
         }
 
+        /** Returns 'true' if this image is thresholded. */
+        public bool isThreshold()
+        {
+            return getMinThreshold() != ImageProcessor.NO_THRESHOLD;
+        }
+
         /** Returns the LUT update mode, which can be RED_LUT, BLACK_AND_WHITE_LUT,
         OVER_UNDER_LUT or NO_LUT_UPDATE. */
         public int getLutUpdateMode()
@@ -1055,7 +1073,7 @@ namespace ImageK.Process
         Use setSnapshotPixels(null) to clear the snapshot buffer. */
         public abstract void setPixels(object pixels);
 
-        protected void resetPixels(object pixels)
+        protected virtual void resetPixels(object pixels)
         {
             if (pixels == null)
             {
@@ -1148,6 +1166,12 @@ namespace ImageK.Process
             // invertedLut = !hasAscendingStep;
             // inversionTested = true;
             // return invertedLut;
+        }
+
+        /** Returns 'true' if this is an image with a grayscale LUT. */
+        public virtual bool isGrayscale()
+        {
+            return !isColorLut();
         }
 
         /** Returns true if this image uses a color LUT. */
@@ -1262,12 +1286,12 @@ namespace ImageK.Process
 
 
         /** Sets the background fill/draw color. */
-        public void setBackgroundColor(Color color)
+        public virtual void setBackgroundColor(Color color)
         {
         }
 
         /** Sets the default fill/draw value. */
-        public void setColor(int value)
+        public virtual void setColor(int value)
         {
             setValue(value);
         }
@@ -2605,7 +2629,7 @@ namespace ImageK.Process
 
 
         // method and variables used by updateComposite()
-        public void setLutAnimation(bool lutAnimation) { this.lutAnimation = lutAnimation; }
+        public virtual void setLutAnimation(bool lutAnimation) { this.lutAnimation = lutAnimation; }
         public virtual byte[] create8BitImage() { return null; }
         private byte[] _compBytes;
         private int[] _compReds, _compGreens, _compBlues;
@@ -2867,7 +2891,7 @@ namespace ImageK.Process
         }
 
         /** Returns 'true' if this is a signed 16-bit image. */
-        public bool isSigned16Bit()
+        public virtual bool isSigned16Bit()
         {
             return false;
         }

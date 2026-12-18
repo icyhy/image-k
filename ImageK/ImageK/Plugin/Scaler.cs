@@ -176,20 +176,18 @@ namespace ImageK.Plugin
 		    Overlay overlay = imp.getOverlay();
 		    if (overlay != null && !imp.getHideOverlay() && !doZScaling)
 		    {
-			    //todo:
-			    // overlay = overlay.duplicate();
-			    // Rectangle roi = imp.getProcessor().getRoi();
-			    // if (roi != null)
-			    // 	overlay = overlay.crop(ip.getRoi());
-			    // imp2.setOverlay(overlay.scale(xscale, yscale));
+			    overlay = overlay.duplicate();
+			    if (crop)
+				    overlay = overlay.crop(ip.getRoi());
+			    imp2.setOverlay(overlay.scale(xscale, yscale));
 		    }
 		    IJ.showProgress(1.0);
 		    int[] dim = imp.getDimensions();
 		    imp2.setDimensions(dim[2], dim[3], dim[4]);
 		    if (imp.isComposite())
 		    {
-			    // imp2 = new CompositeImage(imp2, ((CompositeImage)imp).getMode());
-			    // ((CompositeImage)imp2).copyLuts(imp);
+			    imp2 = new CompositeImage(imp2, ((CompositeImage)imp).getMode());
+			    ((CompositeImage)imp2).copyLuts(imp);
 		    }
 		    if (imp.isHyperStack())
 			    imp2.setOpenAsHyperStack(true);
@@ -224,14 +222,14 @@ namespace ImageK.Plugin
 			    Overlay overlay = imp.getOverlay();
 			    if (overlay != null && !imp.getHideOverlay())
 			    {
-				    // overlay = overlay.duplicate();
-				    // int slice = imp.getCurrentSlice();
-				    // overlay.crop(slice, slice);
-				    // Rectangle roi = imp.getProcessor().getRoi();
-				    // if (roi != null)
-				    // 	overlay = overlay.crop(ip.getRoi());
-				    // overlay = overlay.scale(xscale, yscale);
-				    // imp2.setOverlay(overlay);
+				    overlay = overlay.duplicate();
+				    int slice = imp.getCurrentSlice();
+				    overlay.crop(slice, slice);
+				    Rectangle roi = ip.getRoi();
+				    if (roi.Width != imp.getWidth() || roi.Height != imp.getHeight())
+					    overlay = overlay.crop(roi);
+				    overlay = overlay.scale(xscale, yscale);
+				    imp2.setOverlay(overlay);
 			    }
 			    imp2.Show();
 			    imp.trimProcessor();

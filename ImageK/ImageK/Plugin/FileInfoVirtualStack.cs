@@ -115,8 +115,7 @@ namespace ImageK.Plugin
             }
         
             TiffDecoder td = new TiffDecoder(dir, name);
-            //todo:
-            // if (IJ.debugMode) td.enableDebugging();
+            if (IJ.debugMode) td.enableDebugging();
             IJ.ShowStatus("Decoding TIFF header...");
             try
             {
@@ -221,130 +220,124 @@ namespace ImageK.Plugin
         int getInt(Dictionary<string, string> props, string key)
         {
             double n = getNumber(props, key);
-            return n != null ? (int)n : 1;
+            return !double.IsNaN(n) ? (int)n : 1;
         }
-        
+
         double getNumber(Dictionary<string, string> props, String key)
         {
-            String s = props[key];
-            if (s != null)
+            if (props != null && props.TryGetValue(key, out string? s) && s != null)
             {
-                try
-                {
-                    return Convert.ToDouble(s);
-                }
-                catch (FormatException e)
-                {
-                }
+                if (double.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double val))
+                    return val;
             }
-        
             return double.NaN;
         }
-        
+
         bool getBoolean(Dictionary<string, string> props, String key)
         {
-            String s = props[key];
-            return s != null && s.Equals("true") ? true : false;
+            return props != null && props.TryGetValue(key, out string? s) && s != null && s.Equals("true");
         }
-        //
-        // /** Deletes the specified image, where {@literal 1<=n<=nImages}. */
-        // public void deleteSlice(int n)
-        // {
-        //     if (n < 1 || n > nImages)
-        //         throw new IllegalArgumentException("Argument out of range: " + n);
-        //     if (nImages < 1) return;
-        //     for (int i = n; i < nImages; i++)
-        //         info[i - 1] = info[i];
-        //     info[nImages - 1] = null;
-        //     nImages--;
-        // }
-        //
-        // /** Returns an ImageProcessor for the specified image,
-        //     where {@literal 1<=n<=nImages}. Returns null if the stack is empty.
-        // */
-        // public ImageProcessor getProcessor(int n)
-        // {
-        //     n = translate(n); // update n for hyperstacks not in default CZT order
-        //     if (n < 1 || n > nImages)
-        //         throw new IllegalArgumentException("Argument out of range: " + n);
-        //     //if (n>1) IJ.log("  "+(info[n-1].getOffset()-info[n-2].getOffset()));
-        //     info[n - 1].nImages = 1; // why is this needed?
-        //     ImageProcessor ip = null;
-        //     if (IJ.debugMode)
-        //     {
-        //         long t0 = System.currentTimeMillis();
-        //         FileOpener fo = new FileOpener(info[n - 1]);
-        //         ip = fo.openProcessor();
-        //         IJ.log("FileInfoVirtualStack: " + n + ", offset=" + info[n - 1].getOffset() + ", " +
-        //                (System.currentTimeMillis() - t0) + "ms");
-        //     }
-        //     else
-        //     {
-        //         FileOpener fo = new FileOpener(info[n - 1]);
-        //         if (info[n - 1].fileType == FileInfo.RGB48)
-        //         {
-        //             ImagePlus imp = fo.openImage();
-        //             if (info[n - 1].sliceNumber > 0)
-        //                 imp.setSlice(info[n - 1].sliceNumber);
-        //             ip = imp.getProcessor();
-        //         }
-        //         else
-        //             ip = fo.openProcessor();
-        //     }
-        //
-        //     if (ip != null)
-        //     {
-        //         if (cTable != null)
-        //             ip.setCalibrationTable(cTable);
-        //         return ip;
-        //     }
-        //     else
-        //     {
-        //         int w = getWidth(), h = getHeight();
-        //         IJ.log("Read error or file not found (" + n + "): " + info[n - 1].directory + info[n - 1].fileName);
-        //         switch (getBitDepth())
-        //         {
-        //             case 8: return new ByteProcessor(w, h);
-        //             case 16: return new ShortProcessor(w, h);
-        //             case 24: return new ColorProcessor(w, h);
-        //             case 32: return new FloatProcessor(w, h);
-        //             default: return null;
-        //         }
-        //     }
-        // }
-        //
-        // /** Returns the number of slices in this stack. */
-        // public int size()
-        // {
-        //     return getSize();
-        // }
-        //
-        // public int getSize()
-        // {
-        //     return nImages;
-        // }
-        //
-        // /** Returns the label of the Nth image. */
-        // public String getSliceLabel(int n)
-        // {
-        //     if (n < 1 || n > nImages)
-        //         throw new IllegalArgumentException("Argument out of range: " + n);
-        //     if (info[0].sliceLabels == null || info[0].sliceLabels.length != nImages)
-        //         return null;
-        //     else
-        //         return info[0].sliceLabels[n - 1];
-        // }
-        //
-        // public int getWidth()
-        // {
-        //     return info[0].width;
-        // }
-        //
-        // public int getHeight()
-        // {
-        //     return info[0].height;
-        // }
-        //
+
+        /** Deletes the specified image, where 1<=n<=nImages. */
+        public override void deleteSlice(int n)
+        {
+            if (n < 1 || n > nImages)
+                throw new ArgumentException("Argument out of range: " + n);
+            if (nImages < 1) return;
+            for (int i = n; i < nImages; i++)
+                info[i - 1] = info[i];
+            info[nImages - 1] = null;
+            nImages--;
+        }
+
+        /** Returns an ImageProcessor for the specified image, where 1<=n<=nImages. */
+        public override ImageProcessor getProcessor(int n)
+        {
+            n = translate(n);
+            if (n < 1 || n > nImages)
+                throw new ArgumentException("Argument out of range: " + n);
+            info[n - 1].nImages = 1;
+            ImageProcessor ip = null;
+            if (IJ.debugMode)
+            {
+                long t0 = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                FileOpener fo = new FileOpener(info[n - 1]);
+                ip = fo.openProcessor();
+                IJ.log("FileInfoVirtualStack: " + n + ", offset=" + info[n - 1].getOffset() + ", " +
+                       (DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - t0) + "ms");
+            }
+            else
+            {
+                FileOpener fo = new FileOpener(info[n - 1]);
+                if (info[n - 1].fileType == FileInfo.RGB48)
+                {
+                    ImagePlus imp = fo.openImage();
+                    if (imp != null)
+                    {
+                        if (info[n - 1].sliceNumber > 0)
+                            imp.setSlice(info[n - 1].sliceNumber);
+                        ip = imp.getProcessor();
+                    }
+                }
+                else
+                {
+                    ip = fo.openProcessor();
+                }
+            }
+
+            if (ip != null)
+            {
+                if (cTable != null)
+                    ip.setCalibrationTable(cTable);
+                return ip;
+            }
+            else
+            {
+                int w = getWidth(), h = getHeight();
+                IJ.log("Read error or file not found (" + n + "): " + info[n - 1].directory + info[n - 1].fileName);
+                switch (getBitDepth())
+                {
+                    case 8: return new ByteProcessor(w, h);
+                    case 16: return new ShortProcessor(w, h);
+                    case 24: return new ColorProcessor(w, h);
+                    case 32: return new FloatProcessor(w, h);
+                    default: return null;
+                }
+            }
+        }
+
+        /** Returns the number of slices in this stack. */
+        public override int size()
+        {
+            return getSize();
+        }
+
+        public override int getSize()
+        {
+            return nImages;
+        }
+
+        /** Returns the label of the Nth image. */
+        public override String getSliceLabel(int n)
+        {
+            if (n < 1 || n > nImages)
+                throw new ArgumentException("Argument out of range: " + n);
+            if (info[0].sliceLabels == null || info[0].sliceLabels.Length != nImages)
+                return null;
+            else
+                return info[0].sliceLabels[n - 1];
+        }
+
+        public override int getWidth()
+        {
+            return info[0].width;
+        }
+
+        public override int getHeight()
+        {
+            return info[0].height;
+        }
+
         /** Adds an image to this stack. */
         public void addImage(FileInfo fileInfo)
         {
@@ -357,25 +350,25 @@ namespace ImageK.Plugin
                 System.Array.Copy(info, 0, tmp, 0, nImages);
                 info = tmp;
             }
-        
+
             info[nImages - 1] = fileInfo;
         }
-        //
-        // public override String getDirectory()
-        // {
-        //     if (info != null && info.length > 0)
-        //         return info[0].directory;
-        //     else
-        //         return null;
-        // }
-        //
-        // public override String getFileName(int n)
-        // {
-        //     int index = n - 1;
-        //     if (index >= 0 && info != null && info.length > index)
-        //         return info[index].fileName;
-        //     else
-        //         return null;
-        // }
+
+        public override String getDirectory()
+        {
+            if (info != null && info.Length > 0)
+                return info[0].directory;
+            else
+                return null;
+        }
+
+        public override String getFileName(int n)
+        {
+            int index = n - 1;
+            if (index >= 0 && info != null && info.Length > index)
+                return info[index].fileName;
+            else
+                return null;
+        }
     }
 }

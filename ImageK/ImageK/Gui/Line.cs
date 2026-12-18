@@ -525,7 +525,7 @@ namespace ImageK.Gui
 			// 		", angle=" + IJ.d2s(getAngle()) + ", length=" + IJ.d2s(getLength()));
 		}
 
-		public double getAngle()
+		public override double getAngle()
         {
             return getFloatAngle(x1d, y1d, x2d, y2d);
         }
@@ -736,7 +736,7 @@ namespace ImageK.Gui
 
 		/** Returns a handle number if the specified screen coordinates are
 			inside or near a handle, otherwise returns -1. */
-		public int isHandle(int sx, int sy)
+		public override int isHandle(int sx, int sy)
 		{
 			int size = HANDLE_SIZE + 5;
 			if (getStrokeWidth() > 1) size += (int)Math.Log(getStrokeWidth());
@@ -792,7 +792,7 @@ namespace ImageK.Gui
 				wideLine = true;
 		}
 
-		protected int clipRectMargin()
+		protected override int clipRectMargin()
 		{
 			return 4;
 		}
@@ -820,18 +820,18 @@ namespace ImageK.Gui
 			return true;
 		}
 
-		public void setLocation(int x, int y)
+		public override void setLocation(int x, int y)
 		{
 			setLocation((double)x, (double)y);
 		}
 
 		/** Sets the x coordinate of the leftmost and y coordinate of the topmost end point */
-		public void setLocation(double x, double y)
+		public override void setLocation(double x, double y)
 		{
 			updateCoordinates(x + x1R, y + y1R, x + x2R, y + y2R);
 		}
 
-		public FloatPolygon getRotationCenter()
+		public override FloatPolygon getRotationCenter()
 		{
 			double xcenter = x1d + (x2d - x1d) / 2.0;
 			double ycenter = y1d + (y2d - y1d) / 2.0;

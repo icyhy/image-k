@@ -416,5 +416,14 @@ namespace ImageK.Gui
                 tSelector = null;
             }
         }
+
+        public void setSlidersEnabled(bool b)
+        {
+            if (sliceSelector != null && !sliceSelector.IsDisposed) sliceSelector.Enabled = b;
+            if (cSelector != null && !cSelector.IsDisposed) cSelector.Enabled = b;
+            if (zSelector != null && !zSelector.IsDisposed) zSelector.Enabled = b;
+            if (tSelector != null && !tSelector.IsDisposed) tSelector.Enabled = b;
+            if (animationSelector != null && !animationSelector.IsDisposed) animationSelector.Enabled = b;
+        }
     }
 }

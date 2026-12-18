@@ -670,7 +670,7 @@ namespace ImageK.Gui
         /** This method is called by ImageCanvas.mouseMoved(MouseEvent). 
             @see ij.gui.ImageCanvas#mouseMoved
         */
-        public void mouseMoved(int x, int y)
+        public virtual void mouseMoved(int x, int y)
         {
             imp.mouseMoved(x, y);
         }

@@ -33,7 +33,7 @@ namespace ImageK.Plugin
             imp = WindowManager.getCurrentImage();
             if (arg.Equals("add"))
             {
-                // addToRoiManager(imp);
+                addToRoiManager(imp);
                 return;
             }
             if (imp==null)
@@ -67,8 +67,8 @@ namespace ImageK.Plugin
                 createEllipse(imp);
             else if (arg.Equals("hull"))
                 convexHull(imp);
-            // else if (arg.Equals("mask"))
-            //     createMask(imp);
+            else if (arg.Equals("mask"))
+                createMask(imp);
             else if (arg.Equals("from"))
                 createSelectionFromMask(imp);
             else if (arg.Equals("inverse"))
@@ -82,8 +82,8 @@ namespace ImageK.Plugin
                 setProperties("Properties ", imp.getRoi());
                 imp.draw();
             }
-            // else if (arg.Equals("band"))
-            //     makeBand(imp);
+            else if (arg.Equals("band"))
+                makeBand(imp);
             else if (arg.Equals("tobox"))
                 toBoundingBox(imp);
             else if (arg.Equals("rotate"))
@@ -105,8 +105,7 @@ namespace ImageK.Plugin
                 string options = Macro.GetOptions();
                 if (options!=null && (options.IndexOf("grid=")!=-1||options.IndexOf("interpolat")!=-1))
                 {
-                    //todo:
-                    // IJ.run("Rotate... ", options); // run Image>Transform>Rotate
+                    IJ.run("Rotate... ", options); // run Image>Transform>Rotate
                     return;
                 }
             }
@@ -262,8 +261,7 @@ namespace ImageK.Plugin
             CenterY = CenterY + meany;
             Undo.setup(Undo.ROI, imp);
             imp.deleteRoi();
-            //todo:
-            // IJ.makeOval((int)Math.Round(CenterX-radius), (int)Math.Round(CenterY-radius), (int)Math.round(2*radius), (int)Math.round(2*radius));
+            IJ.makeOval((int)Math.Round(CenterX-radius), (int)Math.Round(CenterY-radius), (int)Math.Round(2*radius), (int)Math.Round(2*radius));
         }
 
         void fitSpline()
@@ -592,82 +590,81 @@ namespace ImageK.Plugin
 		    return p1;
 	    }*/
 
-        // void createMask(ImagePlus imp)
-        // {
-        //     Roi roi = imp.getRoi();
-        //     bool useInvertingLut = Prefs.useInvertingLut;
-        //     Prefs.useInvertingLut = false;
-        //     bool selectAll = roi!=null && roi.getType()==Roi.RECTANGLE && roi.getBounds().Width==imp.getWidth()
-        //         && roi.getBounds().Height==imp.getHeight() && imp.isThreshold();
-        //     bool overlay = imp.getOverlay()!=null && imp.getProcessor().getMinThreshold()==ImageProcessor.NO_THRESHOLD;
-        //     if (!overlay && (roi==null || selectAll))
-        //     {
-        //         createMaskFromThreshold(imp);
-        //         Prefs.useInvertingLut = useInvertingLut;
-        //         return;
-        //     }
-        //     if (roi==null && imp.getOverlay()==null)
-        //     {
-        //         IJ.error("Create Mask", "Selection, overlay or threshold required");
-        //         return;
-        //     }
-        //     ByteProcessor mask = imp.createRoiMask();
-        //     if (!Prefs.blackBackground)
-        //         mask.invertLut();
-        //     mask.setThreshold(255, 255, ImageProcessor.NO_LUT_UPDATE);
-        //     ImagePlus maskImp = null;
-        //     Frame frame = WindowManager.getFrame("Mask");
-        //     if (frame!=null && (frame instanceof ImageWindow))
-        //
-        //         maskImp = ((ImageWindow)frame).getImagePlus();
-        //     if (maskImp!=null && maskImp.getBitDepth()==8)
-        //     {
-        //         ImageProcessor ip = maskImp.getProcessor();
-        //         ip.copyBits(mask, 0, 0, Blitter.OR);
-        //         maskImp.setProcessor(ip);
-        //     }
-        //     else
-        //     {
-        //         maskImp = new ImagePlus("Mask", mask);
-        //         maskImp.show();
-        //     }
-        //     Calibration cal = imp.getCalibration();
-        //     if (cal.scaled())
-        //     {
-        //         Calibration cal2 = maskImp.getCalibration();
-        //         cal2.pixelWidth = cal.pixelWidth;
-        //         cal2.pixelHeight = cal.pixelHeight;
-        //         cal2.setUnit(cal.getUnit());
-        //     }
-        //     maskImp.updateAndRepaintWindow();
-        //     Prefs.useInvertingLut = useInvertingLut;
-        //     Recorder.recordCall("mask = imp.createRoiMask();");
-        // }
+        void createMask(ImagePlus imp)
+        {
+            Roi roi = imp.getRoi();
+            bool useInvertingLut = Prefs.useInvertingLut;
+            Prefs.useInvertingLut = false;
+            bool selectAll = roi!=null && roi.getType()==Roi.RECTANGLE && roi.getBounds().Width==imp.getWidth()
+                && roi.getBounds().Height==imp.getHeight() && imp.isThreshold();
+            bool overlay = imp.getOverlay()!=null && imp.getProcessor().getMinThreshold()==ImageProcessor.NO_THRESHOLD;
+            if (!overlay && (roi==null || selectAll))
+            {
+                createMaskFromThreshold(imp);
+                Prefs.useInvertingLut = useInvertingLut;
+                return;
+            }
+            if (roi==null && imp.getOverlay()==null)
+            {
+                IJ.error("Create Mask", "Selection, overlay or threshold required");
+                return;
+            }
+            ByteProcessor mask = imp.createRoiMask();
+            if (!Prefs.blackBackground)
+                mask.invertLut();
+            mask.setThreshold(255, 255, ImageProcessor.NO_LUT_UPDATE);
+            ImagePlus maskImp = null;
+            System.Windows.Forms.Form frame = WindowManager.getFrame("Mask");
+            if (frame!=null && (frame is ImageWindow))
+                maskImp = ((ImageWindow)frame).getImagePlus();
+            if (maskImp!=null && maskImp.getBitDepth()==8)
+            {
+                ImageProcessor ip = maskImp.getProcessor();
+                ip.copyBits(mask, 0, 0, Blitter.OR);
+                maskImp.setProcessor(ip);
+            }
+            else
+            {
+                maskImp = new ImagePlus("Mask", mask);
+                maskImp.Show();
+            }
+            Calibration cal = imp.getCalibration();
+            if (cal.scaled())
+            {
+                Calibration cal2 = maskImp.getCalibration();
+                cal2.pixelWidth = cal.pixelWidth;
+                cal2.pixelHeight = cal.pixelHeight;
+                cal2.setUnit(cal.getUnit());
+            }
+            maskImp.updateAndRepaintWindow();
+            Prefs.useInvertingLut = useInvertingLut;
+            Recorder.recordCall("mask = imp.createRoiMask();");
+        }
 
-        // void createMaskFromThreshold(ImagePlus imp)
-        // {
-        //     ImageProcessor ip = imp.getProcessor();
-        //     if (ip.getMinThreshold()==ImageProcessor.NO_THRESHOLD)
-        //     {
-        //         IJ.error("Create Mask", "Area selection, overlay or thresholded image required");
-        //         return;
-        //     }
-        //     ByteProcessor mask = imp.createThresholdMask();
-        //     if (!Prefs.blackBackground)
-        //         mask.invertLut();
-        //     mask.setThreshold(255, 255, ImageProcessor.NO_LUT_UPDATE);
-        //     ImagePlus maskImp = new ImagePlus("mask", mask);
-        //     Calibration cal = imp.getCalibration();
-        //     if (cal.scaled())
-        //     {
-        //         Calibration cal2 = maskImp.getCalibration();
-        //         cal2.pixelWidth = cal.pixelWidth;
-        //         cal2.pixelHeight = cal.pixelHeight;
-        //         cal2.setUnit(cal.getUnit());
-        //     }
-        //     maskImp.show();
-        //     Recorder.recordCall("mask = imp.createThresholdMask();");
-        // }
+        void createMaskFromThreshold(ImagePlus imp)
+        {
+            ImageProcessor ip = imp.getProcessor();
+            if (ip.getMinThreshold()==ImageProcessor.NO_THRESHOLD)
+            {
+                IJ.error("Create Mask", "Area selection, overlay or thresholded image required");
+                return;
+            }
+            ByteProcessor mask = imp.createThresholdMask();
+            if (!Prefs.blackBackground)
+                mask.invertLut();
+            mask.setThreshold(255, 255, ImageProcessor.NO_LUT_UPDATE);
+            ImagePlus maskImp = new ImagePlus("mask", mask);
+            Calibration cal = imp.getCalibration();
+            if (cal.scaled())
+            {
+                Calibration cal2 = maskImp.getCalibration();
+                cal2.pixelWidth = cal.pixelWidth;
+                cal2.pixelHeight = cal.pixelHeight;
+                cal2.setUnit(cal.getUnit());
+            }
+            maskImp.Show();
+            Recorder.recordCall("mask = imp.createThresholdMask();");
+        }
 
         void createSelectionFromMask(ImagePlus imp)
         {
@@ -781,73 +778,73 @@ namespace ImageK.Plugin
             imp.setRoi(roi2);
         }
 
-    // void addToRoiManager(ImagePlus imp)
-    // {
-    //     if (IJ.macroRunning() &&  Interpreter.isBatchModeRoiManager())
-    //         IJ.error("run(\"Add to Manager\") may not work in batch mode macros");
-    //     Frame frame = WindowManager.getFrame("ROI Manager");
-    //     if (frame==null)
-    //         IJ.run("ROI Manager...");
-    //     if (imp==null) return;
-    //     Roi roi = imp.getRoi();
-    //     if (roi==null) return;
-    //     frame = WindowManager.getFrame("ROI Manager");
-    //     if (frame==null || !(frame instanceof RoiManager))
-    //
-    //         IJ.error("ROI Manager not found");
-    //     RoiManager rm = (RoiManager)frame;
-    //     boolean altDown = IJ.altKeyDown();
-    //     IJ.setKeyUp(IJ.ALL_KEYS);
-    //     if (altDown && !IJ.macroRunning())
-    //         IJ.setKeyDown(KeyEvent.VK_SHIFT);
-    //     if (roi.getState()==Roi.CONSTRUCTING)
-    //     { //wait (up to 2 sec.) until ROI finished
-    //         long start = System.currentTimeMillis();
-    //         while (true)
-    //         {
-    //             IJ.wait(10);
-    //             if (roi.getState()!=Roi.CONSTRUCTING)
-    //                 break;
-    //             if ((System.currentTimeMillis()-start)>2000)
-    //             {
-    //                 IJ.beep();
-    //                 IJ.error("Add to Manager", "Selection is not complete");
-    //                 return;
-    //             }
-    //         }
-    //     }
-    //     if (Recorder.record && imp.getStackSize()>1)
-    //     {
-    //         if (imp.isHyperStack())
-    //         {
-    //             int C = imp.getChannel();
-    //             int Z = imp.getSlice();
-    //             int T = imp.getFrame();
-    //             if (Recorder.scriptMode())
-    //             {
-    //                 Recorder.recordCall("roi = imp.getRoi();");
-    //                 Recorder.recordCall("roi.setPosition("+C+", "+Z+", "+T+");");
-    //             }
-    //             else
-    //                 Recorder.record("Roi.setPosition", C, Z, T);
-    //         }
-    //         else
-    //         {
-    //             int position = imp.getCurrentSlice();
-    //             if (Recorder.scriptMode())
-    //             {
-    //                 Recorder.recordCall("roi = imp.getRoi();");
-    //                 Recorder.recordCall("roi.setPosition("+position+");");
-    //             }
-    //             else
-    //                 Recorder.record("Roi.setPosition", position);
-    //         }
-    //     }
-    //     rm.allowRecording(true);
-    //     rm.runCommand("add");
-    //     rm.allowRecording(false);
-    //     IJ.setKeyUp(IJ.ALL_KEYS);
-    // }
+    void addToRoiManager(ImagePlus imp)
+    {
+        if (IJ.MacroRunning() && Interpreter.isBatchModeRoiManager())
+            IJ.error("run(\"Add to Manager\") may not work in batch mode macros");
+        System.Windows.Forms.Form frame = WindowManager.getFrame("ROI Manager");
+        if (frame==null)
+            IJ.run("ROI Manager...");
+        if (imp==null) return;
+        Roi roi = imp.getRoi();
+        if (roi==null) return;
+        frame = WindowManager.getFrame("ROI Manager");
+        if (frame==null || !(frame is RoiManager))
+            IJ.error("ROI Manager not found");
+        RoiManager rm = frame as RoiManager;
+        if (rm == null) return;
+        bool altDown = IJ.altKeyDown();
+        IJ.setKeyUp(IJ.ALL_KEYS);
+        if (altDown && !IJ.MacroRunning())
+            IJ.setKeyDown(System.Windows.Forms.Keys.ShiftKey);
+        if (roi.getState()==Roi.CONSTRUCTING)
+        { //wait (up to 2 sec.) until ROI finished
+            long start = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            while (true)
+            {
+                IJ.wait(10);
+                if (roi.getState()!=Roi.CONSTRUCTING)
+                    break;
+                if ((DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()-start)>2000)
+                {
+                    IJ.beep();
+                    IJ.error("Add to Manager", "Selection is not complete");
+                    return;
+                }
+            }
+        }
+        if (Recorder.OnRecord && imp.getStackSize()>1)
+        {
+            if (imp.isHyperStack())
+            {
+                int C = imp.getChannel();
+                int Z = imp.getSlice();
+                int T = imp.getFrame();
+                if (Recorder.scriptMode())
+                {
+                    Recorder.recordCall("roi = imp.getRoi();");
+                    Recorder.recordCall("roi.setPosition("+C+", "+Z+", "+T+");");
+                }
+                else
+                    Recorder.record("Roi.setPosition", C, Z, T);
+            }
+            else
+            {
+                int position = imp.getCurrentSlice();
+                if (Recorder.scriptMode())
+                {
+                    Recorder.recordCall("roi = imp.getRoi();");
+                    Recorder.recordCall("roi.setPosition("+position+");");
+                }
+                else
+                    Recorder.record("Roi.setPosition", position);
+            }
+        }
+        rm.allowRecording(true);
+        rm.runCommand("add");
+        rm.allowRecording(false);
+        IJ.setKeyUp(IJ.ALL_KEYS);
+    }
 
         bool setProperties(String title, Roi roi)
         {
@@ -946,95 +943,94 @@ namespace ImageK.Plugin
             return "new Color("+color.R+","+color.G+","+color.B+")";
         }
 
-        // private void makeBand(ImagePlus imp)
-        // {
-        //     Roi roi = imp.getRoi();
-        //     if (roi==null)
-        //     {
-        //         noRoi("Make Band");
-        //         return;
-        //     }
-        //     Roi roiOrig = roi;
-        //     if (!roi.isArea())
-        //     {
-        //         IJ.error("Make Band", "Area selection required");
-        //         return;
-        //     }
-        //     Calibration cal = imp.getCalibration();
-        //     double pixels = bandSize;
-        //     double size = pixels*cal.pixelWidth;
-        //     int decimalPlaces = 0;
-        //     if ((int)size!=size)
-        //         decimalPlaces = 2;
-        //     GenericDialog gd = new GenericDialog("Make Band");
-        //     gd.addNumericField("Band Size:", size, decimalPlaces, 4, cal.getUnits());
-        //     gd.showDialog();
-        //     if (gd.wasCanceled())
-        //         return;
-        //     size = gd.getNextNumber();
-        //     if (Double.IsNaN(size))
-        //     {
-        //         IJ.error("Make Band", "invalid number");
-        //         return;
-        //     }
-        //     int n = (int)Math.Round(size/cal.pixelWidth);
-        //     if (n >255)
-        //     {
-        //         IJ.error("Make Band", "Cannot make bands wider that 255 pixels");
-        //         return;
-        //     }
-        //     int width = imp.getWidth();
-        //     int height = imp.getHeight();
-        //     Rectangle r = roi.getBounds();
-        //     ImageProcessor ip = roi.getMask();
-        //     if (ip==null)
-        //     {
-        //         ip = new ByteProcessor(r.Width, r.Height);
-        //         ip.invert();
-        //     }
-        //     ImageProcessor mask = new ByteProcessor(width, height);
-        //     mask.insert(ip, r.X, r.Y);
-        //     ImagePlus edm = new ImagePlus("mask", mask);
-        //     bool saveBlackBackground = Prefs.blackBackground;
-        //     Prefs.blackBackground = false;
-        //     int saveType = EDM.getOutputType();
-        //     EDM.setOutputType(EDM.BYTE_OVERWRITE);
-        //     IJ.run(edm, "Distance Map", "");
-        //     EDM.setOutputType(saveType);
-        //     Prefs.blackBackground = saveBlackBackground;
-        //     ip = edm.getProcessor();
-        //     ip.setThreshold(0, n, ImageProcessor.NO_LUT_UPDATE);
-        //     int xx = -1, yy = -1;
-        //     for (int x = r.X; x<r.X+r.Width; x++)
-        //     {
-        //         for (int y = r.Y; y<r.Y+r.Height; y++)
-        //         {
-        //             if (ip.getPixel(x, y)<n)
-        //             {
-        //                 xx=x; yy=y;
-        //                 break;
-        //             }
-        //         }
-        //         if (xx>=0||yy>=0)
-        //             break;
-        //     }
-        //     int count = IJ.doWand(edm, xx, yy, 0, null);
-        //     if (count<=0)
-        //     {
-        //         IJ.error("Make Band", "Unable to make band");
-        //         return;
-        //     }
-        //     ShapeRoi roi2 = new ShapeRoi(edm.getRoi());
-        //     if (!(roi is ShapeRoi))
-        //
-        //         roi = new ShapeRoi(roi);
-        //     ShapeRoi roi1 = (ShapeRoi)roi;
-        //     roi2 = roi2.not(roi1);
-        //     Undo.setup(Undo.ROI, imp);
-        //     transferProperties(roiOrig, roi2);
-        //     imp.setRoi(roi2);
-        //     bandSize = n;
-        // }
+        private void makeBand(ImagePlus imp)
+        {
+            Roi roi = imp.getRoi();
+            if (roi==null)
+            {
+                noRoi("Make Band");
+                return;
+            }
+            Roi roiOrig = roi;
+            if (!roi.isArea())
+            {
+                IJ.error("Make Band", "Area selection required");
+                return;
+            }
+            Calibration cal = imp.getCalibration();
+            double pixels = bandSize;
+            double size = pixels*cal.pixelWidth;
+            int decimalPlaces = 0;
+            if ((int)size!=size)
+                decimalPlaces = 2;
+            GenericDialog gd = new GenericDialog("Make Band");
+            gd.addNumericField("Band Size:", size, decimalPlaces, 4, cal.getUnits());
+            gd.showDialog();
+            if (gd.wasCanceled())
+                return;
+            size = gd.getNextNumber();
+            if (Double.IsNaN(size))
+            {
+                IJ.error("Make Band", "invalid number");
+                return;
+            }
+            int n = (int)Math.Round(size/cal.pixelWidth);
+            if (n >255)
+            {
+                IJ.error("Make Band", "Cannot make bands wider that 255 pixels");
+                return;
+            }
+            int width = imp.getWidth();
+            int height = imp.getHeight();
+            Rectangle r = roi.getBounds();
+            ImageProcessor ip = roi.getMask();
+            if (ip==null)
+            {
+                ip = new ByteProcessor(r.Width, r.Height);
+                ip.invert();
+            }
+            ImageProcessor mask = new ByteProcessor(width, height);
+            mask.insert(ip, r.X, r.Y);
+            ImagePlus edm = new ImagePlus("mask", mask);
+            bool saveBlackBackground = Prefs.blackBackground;
+            Prefs.blackBackground = false;
+            int saveType = EDM.getOutputType();
+            EDM.setOutputType(EDM.BYTE_OVERWRITE);
+            IJ.run(edm, "Distance Map", "");
+            EDM.setOutputType(saveType);
+            Prefs.blackBackground = saveBlackBackground;
+            ip = edm.getProcessor();
+            ip.setThreshold(0, n, ImageProcessor.NO_LUT_UPDATE);
+            int xx = -1, yy = -1;
+            for (int x = r.X; x<r.X+r.Width; x++)
+            {
+                for (int y = r.Y; y<r.Y+r.Height; y++)
+                {
+                    if (ip.getPixel(x, y)<n)
+                    {
+                        xx=x; yy=y;
+                        break;
+                    }
+                }
+                if (xx>=0||yy>=0)
+                    break;
+            }
+            IJ.doWand(edm, xx, yy, 0, null);
+            if (edm.getRoi()==null)
+            {
+                IJ.error("Make Band", "Unable to make band");
+                return;
+            }
+            ShapeRoi roi2 = new ShapeRoi(edm.getRoi());
+            if (!(roi is ShapeRoi))
+                roi = new ShapeRoi(roi);
+            ShapeRoi roi1 = (ShapeRoi)roi;
+            roi2 = roi2.not(roi1);
+            Undo.setup(Undo.ROI, imp);
+            transferProperties(roiOrig, roi2);
+            imp.setRoi(roi2);
+            bandSize = n;
+        }
 
         /*  Fits a minimum area rectangle into a ROI, by searching for the minimum area bounding rectangles
 	     *  among the ones having a side that is colinear with an edge of the convex hull.
@@ -1165,8 +1161,7 @@ namespace ImageK.Plugin
             String options = Macro.GetOptions();
             if (options!=null && options.Contains("interpolation="))
             {
-                //todo:
-                // IJ.run("Translate...", options); // run Image>Transform>Translate
+                IJ.run("Translate...", options); // run Image>Transform>Translate
                 return;
             }
             if (roi==null)

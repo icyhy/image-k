@@ -210,6 +210,70 @@ namespace ImageK.IO
 			return imp;
 		}
 
+        public ImageProcessor openProcessor()
+        {
+            if (_fi == null) return null;
+            int width = _fi.width;
+            int height = _fi.height;
+            ColorModel cm = createColorModel(_fi);
+            object pixels = readPixels(_fi);
+            if (pixels == null) return null;
+            switch (_fi.fileType)
+            {
+                case FileInfo.GRAY8:
+                case FileInfo.COLOR8:
+                case FileInfo.BITMAP:
+                    return new ByteProcessor(width, height, (byte[])pixels, cm);
+                case FileInfo.GRAY16_SIGNED:
+                case FileInfo.GRAY16_UNSIGNED:
+                case FileInfo.GRAY12_UNSIGNED:
+                    return new ShortProcessor(width, height, (short[])pixels, cm);
+                case FileInfo.GRAY32_INT:
+                case FileInfo.GRAY32_UNSIGNED:
+                case FileInfo.GRAY32_FLOAT:
+                case FileInfo.GRAY24_UNSIGNED:
+                case FileInfo.GRAY64_FLOAT:
+                    return new FloatProcessor(width, height, (float[])pixels, cm);
+                case FileInfo.RGB:
+                case FileInfo.BGR:
+                case FileInfo.ARGB:
+                case FileInfo.ABGR:
+                case FileInfo.BARG:
+                case FileInfo.RGB_PLANAR:
+                case FileInfo.CMYK:
+                    ImageProcessor ip = new ColorProcessor(width, height, (int[])pixels);
+                    if (_fi.fileType == FileInfo.CMYK)
+                        ip.invert();
+                    return ip;
+                default:
+                    return null;
+            }
+        }
+
+        /** Restores the original version of the specified image. */
+        public void revertToSaved(ImagePlus imp)
+        {
+            if (_fi == null || imp == null)
+                return;
+            string path = _fi.getFilePath();
+            if (!string.IsNullOrEmpty(_fi.url) && string.IsNullOrEmpty(_fi.directory))
+                path = _fi.url;
+            IJ.ShowStatus("Loading: " + path);
+            ImagePlus imp2 = null;
+            if (!string.IsNullOrEmpty(path) && !path.EndsWith(".raw", StringComparison.OrdinalIgnoreCase))
+                imp2 = IJ.openImage(path);
+            if (imp2 != null)
+            {
+                imp.setImage(imp2);
+                return;
+            }
+            if (_fi.nImages > 1)
+                return;
+            ImageProcessor ip = openProcessor();
+            if (ip != null)
+                imp.setProcessor(null, ip);
+        }
+
         /** Opens a stack of images. */
         ImagePlus openStack(ColorModel cm, bool show)
         {

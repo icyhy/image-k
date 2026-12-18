@@ -65,9 +65,7 @@ namespace ImageK.Gui
         /** Whether the plot is frozen, i.e. its ImageProcessor can not be changed */
         public bool isFrozen()
         {
-            //todo:
-            return false;
-            // return plot != null && plot.isFrozen();
+            return plot != null && plot.isFrozen();
         }
 
         /** Zoom operations that are handled by ij.plugin.Zoom */
@@ -124,118 +122,111 @@ namespace ImageK.Gui
         }
 
         /** Zooms in by modifying the plot range; sx and sy are screen coordinates */
-        public void zoomIn(int sx, int sy)
+        public override void zoomIn(int sx, int sy)
         {
             zoom(sx, sy, Math.Sqrt(2));
         }
 
         /** Zooms out by modifying the plot range; sx and sy are screen coordinates */
-        public void zoomOut(int sx, int sy)
+        public override void zoomOut(int sx, int sy)
         {
             zoom(sx, sy, Math.Sqrt(0.5));
         }
 
         void zoom(int sx, int sy, double zoomFactor)
-        {//n__ 
-            // if (plot == null || plot.isFrozen())
-            // {
-            //     if (zoomFactor > 1)
-            //         this.zoomIn(sx, sy);
-            //     else
-            //         this.zoomOut(sx, sy);
-            //     return;
-            // }
-            // plot.zoom(sx, sy, zoomFactor);
+        {
+            if (plot == null || isFrozen())
+            {
+                if (zoomFactor > 1)
+                    base.zoomIn(sx, sy);
+                else
+                    base.zoomOut(sx, sy);
+                return;
+            }
+            if (zoomFactor > 1)
+                plot.setLimitsToFit(false);
         }
 
         /** Implements the Image/Zoom/Original Scale command.
 	     *	Sets the original range of the x, y axes (unless the plot is frozen) */
-        public void unzoom()
+        public override void unzoom()
         {
-            // if (plot == null || plot.isFrozen())
-            // {
-            //     this.unzoom();
-            //     return;
-            // }
-            // resetMagnification();
-            // plot.setLimitsToDefaults(true);
+            if (plot == null || isFrozen())
+            {
+                base.unzoom();
+                return;
+            }
+            resetMagnification();
+            plot.setLimitsToDefaults(true);
         }
 
         /** Implements the Image/Zoom/View 100% command: Sets the original frame size as specified
 	     *	in Edit/Options/Plots (unless the plot is frozen) */
-        public void zoom100Percent()
+        public override void zoom100Percent()
         {
-            // if (plot == null || plot.isFrozen())
-            // {
-            //     this.zoom100Percent();
-            //     return;
-            // }
-            // resetMagnification();
-            // plot.setFrameSize(PlotWindow.plotWidth, PlotWindow.plotHeight);
+            if (plot == null || isFrozen())
+            {
+                base.zoom100Percent();
+                return;
+            }
+            resetMagnification();
+            plot.setFrameSize(PlotWindow.plotWidth, PlotWindow.plotHeight);
         }
 
         /** Resizes the plot (unless frozen) to fit the window */
-        public void fitToWindow()
+        public override void fitToWindow()
         {
-            // if (plot == null || plot.isFrozen())
-            // {
-            //     super.fitToWindow();
-            //     return;
-            // }
-            // ImageWindow win = imp.getWindow();
-            // if (win==null) return;
-            // Rectangle bounds = win.getBounds();
-            // Dimension extraSize = win.getExtraSize();
-            // int width = bounds.width-extraSize.width;//(insets.left+insets.right+ImageWindow.HGAP*2);
-            // int height = bounds.height-extraSize.height;//(insets.top+insets.bottom+ImageWindow.VGAP*2);
-            //                                             //IJ.log("fitToWindow "+bounds+"-> w*h="+width+"*"+height);
-            // resizeCanvas(width, height);
-            // getParent().doLayout();
+            if (plot == null || isFrozen())
+            {
+                base.fitToWindow();
+                return;
+            }
+            ImageWindow win = imp?.getWindow();
+            if (win == null) return;
+            Rectangle bounds = win.ClientRectangle;
+            int width = Math.Max(1, bounds.Width - ImageWindow.HGAP * 2);
+            int height = Math.Max(1, bounds.Height - ImageWindow.VGAP * 2 - win.getSliderHeight());
+            resizeCanvas(width, height);
+            Parent?.PerformLayout();
         }
 
         /** Resizes the canvas when the user resizes the window. To avoid a race condition while creating
 	     *	a new window, this is ignored if no window exists or the window has not been activated yet.
          */
-        void resizeCanvas(int width, int height)
+        internal override void resizeCanvas(int width, int height)
         {
-            // if (plot == null || plot.isFrozen())
-            // {
-            //     this.resizeCanvas(width, height);
-            //     return;
-            // }
-            // resetMagnification();
-            // if (width == oldWidth && height == oldHeight) return;
-            // if (plot == null) return;
-            // ImageWindow win = imp.getWindow();
-            // if (win==null || !(win is PlotWindow)) return;
-            // if (!win.isVisible()) return;
-            // if (!((PlotWindow)win).wasActivated) return;                // window layout not finished yet?
-            // Dimension minSize = plot.getMinimumSize();
-            // int plotWidth = width < minSize.width ? minSize.width : width;
-            // int plotHeight = height < minSize.height ? minSize.height : height;
-            // plot.setSize(plotWidth, plotHeight);
-            // setSize(width, height);
-            // oldWidth = width;
-            // oldHeight = height;
-            // ((PlotWindow)win).canvasResized();
+            if (plot == null || isFrozen())
+            {
+                base.resizeCanvas(width, height);
+                return;
+            }
+            resetMagnification();
+            if (width == oldWidth && height == oldHeight) return;
+            Size minSize = plot.getMinimumSize();
+            int plotWidth = Math.Max(width, minSize.Width);
+            int plotHeight = Math.Max(height, minSize.Height);
+            plot.setSize(plotWidth, plotHeight);
+            setSize(width, height);
+            oldWidth = width;
+            oldHeight = height;
         }
 
         /** The image of a PlotCanvas is always shown at 100% magnification unless the plot is frozen */
-        public void setMagnification(double magnification)
+        public override void setMagnification(double magnification)
         {
-            // if (plot == null || plot.isFrozen())
-            //     this.setMagnification(magnification);
-            // else
-            //     resetMagnification();
+            if (plot == null || isFrozen())
+                base.setMagnification(magnification);
+            else
+                resetMagnification();
         }
 
         /** Scrolling a PlotCanvas is updating the plot, not viewing part of the plot, unless the plot is frozen */
-        public void setSourceRect(Rectangle r)
+        public override void setSourceRect(Rectangle r)
         {
-            // if (plot.isFrozen())
-            //     this.setSourceRect(r);
-            // else
-            //     resetMagnification();
+            if (plot != null && isFrozen())
+                base.setSourceRect(r);
+            else
+                resetMagnification();
         }
 
         public void resetMagnification()

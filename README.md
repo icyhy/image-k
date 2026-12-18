@@ -17,15 +17,16 @@
 | 参考基准 | `ImageJ 1.54` 核心源码（目标运行平台：`.NET 6 WinForms`） |
 | 核心业务类覆盖率 | **339 / 352（96.3%）**（可移植有效类 **339 / 339 = 100%**，其余 13 个为 Java Applet/AWT/JVM 专属 N/A 类） |
 | 显式未实现断点（`NotImplementedException`） | **0 处**（已 100% 清零并配备自动化守卫） |
-| 自动化回归测试 | **496 / 496 全部通过**（`dotnet build` 0 错误） |
-| 详细清单与后续计划 | 见 [docs/porting-checklist-and-plan.md](docs/porting-checklist-and-plan.md)（阶段一～阶段九已全部完成） |
+| 多态虚方法隐藏缺陷（`CS0114` / `CS0108`） | **0 处**（`dotnet build` 0 隐藏警告 + 反射自动化守卫） |
+| 自动化回归测试 | **505 / 505 全部通过**（`dotnet build` 0 错误） |
+| 详细清单与后续计划 | 见 [docs/porting-checklist-and-plan.md](docs/porting-checklist-and-plan.md)（阶段一～阶段十一已完成，阶段十二～十四方法级深化规划推进中） |
 
 ---
 
 ## 目录结构
 
 - `ImageK/` — 核心工程源码与解决方案（`ImageK.sln`）
-- `test/ImageK.Tests/` — 零第三方依赖自动化回归测试集（496 个用例）
+- `test/ImageK.Tests/` — 零第三方依赖自动化回归测试集（505 个用例）
 - `docs/` — 功能移植盘点清单与阶段规划文档
 
 ---
@@ -43,6 +44,20 @@ dotnet run --project ../test/ImageK.Tests/ImageK.Tests.csproj
 ---
 
 ## 更新日志（Changelog）
+
+### 2026-12（阶段十～阶段十一：多态修复、核心算法打通与方法级深化）
+
+在全量可移植核心类覆盖基础上开展方法级交叉审计并完成阶段十、阶段十一补齐，全库 `NotImplementedException` 与 `CS0114`/`CS0108` 虚方法隐藏警告均维持 **0 处**，自动化测试增至 **505 / 505 全部通过**：
+
+- **阶段十一：核心图像算法、虚拟栈/ZIP 与选区变换插件全链路打通（11.1～11.3）**
+  - **11.3 选区与图像变换插件补齐**：解注并打通 `RoiEnlarger`（正负像素膨胀/收缩）、`Selection`（`createMask`/`createMaskFromThreshold`/`makeBand`/`addToRoiManager`/`Fit Circle`/`Rotate`/`Translate` 联动）、`Duplicator`（超栈范围提取、`straightenRotatedRect`、`recordCrop`、`ignoreNextSelection` 与 `cropOverlay`）、`Resizer`/`Scaler`（Overlay 裁剪缩放与 `CompositeImage.copyLuts`）、`Clipboard`（STA 线程安全的系统剪贴板图像/文本读写与内部剪贴板展示）、`Colors`（`PlugIn` 对话框与 RGB/Hex/光谱波长转换）及 `Convolver.dialogItemChanged`。
+  - **11.2 虚拟栈与 ZIP 读写打通**：实现 `FileOpener.openProcessor` 与 `revertToSaved`，解注 `FileInfoVirtualStack`（`getProcessor`/`getSize`/`getSliceLabel`/`deleteSlice`/`getDirectory`/`getFileName` 虚方法重写与键查找保护），完善 `FileSaver.saveAsZip` 与 `Opener.openZip`/`openMultiple`（打通 TIFF ZIP 与多 ROI ZIP 导入 `RoiManager` 闭环）。
+  - **11.1 `MaximumFinder` 与 `EDM` 全链路打通**：恢复 `MaximumFinder` 实现 `ExtendedPlugInFilter` 与 `DialogListener`（支持 6 种输出模式、`getMaxima`、1D 峰值检测与分水岭分割），解注 `EDM`（`makeFloatEDM`/`make16bitEDM`/`toEDM`/`toWatershed`/`run`），打通 `Distance Map`、`Ultimate Points`、`Watershed` 与 `Voronoi`，配套新增 `Phase11AlgorithmsVirtualStackAndSelectionTests`。
+
+- **阶段十：C# 多态虚方法派发修复与底层核心模型补齐（10.1～10.3）**
+  - **10.3 核心门面 API 补齐**：补齐 `ImagePlus`（`lockSilently`/`isLockedByAnotherThread`/`updateVirtualSlice`/`setDisplayMode`/`setActiveChannels`/`setSliceWithoutUpdate`/`createRoiMask`/`createThresholdMask`/`getAllStatistics`/`revert`/`toggleOverlay`/`resize`）、`IJ`（选区绘制/`resetMinAndMax`/前背景色/`setSlice`/`openVirtual`/`getLuts`/事件监听/`setProperty`/`getProperty`/`wrongType`）、`Undo.saveOverlay`、`Executer`（监听/重复命令/`loadLut`）、`StackWindow.setSlidersEnabled` 与 `Menus.getImageJMenu`。
+  - **10.2 `IntProcessor`、`AutoThresholder` 与 `ImageProcessor` 补齐**：完整实现 32-bit 整型像素处理器 `IntProcessor`，补齐 `AutoThresholder`（`IJDefault`/`Huang2`/`bilevel`/`setBilevelSubractOne`）及 `ImageProcessor`（`hideProgress`/`isThreshold`/`isKillable`/`isGrayscale`）。
+  - **10.1 清零全库 `CS0114`/`CS0108` 多态隐藏缺陷**：系统修复 `Roi`、`ImageProcessor`、`ImageStack`/`VirtualStack`、`ImageCanvas`/`PlotCanvas`、`ImageWindow`/`HistogramWindow`、`Recorder`、`Rectangle2D.Double` 派生链的 `virtual`/`override` 与 `new` 声明，完善 `PlotCanvas.isFrozen`、`ShapeRoi.draw` 与 `ImageRoi.draw`，并新增 `Phase10PolymorphismAndCoreModelTests`（含反射多态隐藏守卫）。
 
 ### 2026-12（阶段一～阶段九全量核心移植里程碑）
 

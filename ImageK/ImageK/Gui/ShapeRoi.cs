@@ -1,4 +1,4 @@
-﻿#region << 版 本 注 释 >>
+#region << 版 本 注 释 >>
 /*----------------------------------------------------------------
  * 版权所有 (c) 2022 北京超维景生物科技有限公司 保留所有权利。
  * 
@@ -1624,53 +1624,59 @@ namespace ImageK.Gui
         // }
 
         /** Non-destructively draws the shape of this object on the associated ImagePlus. */
-        public void draw(Graphics g)
+        public override void draw(Graphics g)
         {
-            //todo:
-            // Color color = strokeColor!=null ? strokeColor : ROIColor;
-            // boolean isActiveOverlayRoi = !overlay && isActiveOverlayRoi();
-            // //IJ.log("draw: "+overlay+"  "+isActiveOverlayRoi);
-            // if (isActiveOverlayRoi)
-            // {
-            //     if (color==Color.cyan)
-            //         color = Color.magenta;
-            //     else
-            //         color = Color.cyan;
-            // }
-            // if (fillColor!=null) color = fillColor;
-            // g.setColor(color);
-            // AffineTransform aTx = (((Graphics2D)g).getDeviceConfiguration()).getDefaultTransform();
-            // Graphics2D g2d = (Graphics2D)g;
-            // if (stroke!=null && !isActiveOverlayRoi)
-            //     g2d.setStroke((ic!=null&&ic.getCustomRoi())||isCursor() ? stroke : getScaledStroke());
-            // mag = getMagnification();
-            // int basex = 0, basey = 0;
-            // if (ic!=null)
-            // {
-            //     Rectangle r = ic.getSrcRect();
-            //     basex=r.x; basey=r.y;
-            // }
-            // aTx.setTransform(mag, 0.0, 0.0, mag, -basex*mag, -basey*mag);
-            // aTx.translate(getXBase(), getYBase());
-            // if (fillColor!=null)
-            // {
-            //     if (isActiveOverlayRoi)
-            //     {
-            //         g2d.setColor(Color.cyan);
-            //         g2d.draw(aTx.createTransformedShape(shape));
-            //     }
-            //     else
-            //         g2d.fill(aTx.createTransformedShape(shape));
-            // }
-            // else
-            //     g2d.draw(aTx.createTransformedShape(shape));
-            // if (stroke!=null) g2d.setStroke(defaultStroke);
-            // if (Toolbar.getToolId()==Toolbar.OVAL)
-            //     drawRoiBrush(g);
-            // if (state!=NORMAL && imp!=null && imp.getRoi()!=null)
-            //     showStatus();
-            // if (updateFullWindow)
-            // { updateFullWindow = false; imp.draw(); }
+            if (g == null || shape == null) return;
+            FloatPolygon fp = getFloatPolygon(FLATNESS, true, true, true);
+            if (fp == null || fp.npoints == 0) return;
+            Color color = strokeColor != Color.Empty ? strokeColor : ROIColor;
+            bool activeOverlay = !overlay && isActiveOverlayRoi();
+            if (activeOverlay)
+                color = color == Color.Cyan ? Color.Magenta : Color.Cyan;
+            mag = getMagnification();
+            using var gp = new GraphicsPath(FillMode.Alternate);
+            var pts = new List<PointF>();
+            for (int i = 0; i < fp.npoints; i++)
+            {
+                float px = fp.xpoints[i];
+                float py = fp.ypoints[i];
+                if (float.IsNaN(px) || float.IsNaN(py))
+                {
+                    if (pts.Count >= 2)
+                        gp.AddLines(pts.ToArray());
+                    pts.Clear();
+                    continue;
+                }
+                pts.Add(new PointF((float)screenXD(px), (float)screenYD(py)));
+            }
+            if (pts.Count >= 2)
+                gp.AddLines(pts.ToArray());
+
+            if (fillColor != Color.Empty)
+            {
+                using var brush = new SolidBrush(fillColor);
+                g.FillPath(brush, gp);
+                if (activeOverlay)
+                {
+                    using var pen = new Pen(Color.Cyan, Math.Max(1f, (float)(getStrokeWidth() * mag)));
+                    g.DrawPath(pen, gp);
+                }
+            }
+            else
+            {
+                float pw = (ic != null && ic.getCustomRoi()) || isCursor()
+                    ? Math.Max(1f, getStrokeWidth())
+                    : Math.Max(1f, (float)(getStrokeWidth() * mag));
+                using var pen = new Pen(color, pw);
+                g.DrawPath(pen, gp);
+            }
+            if (state != NORMAL && imp != null && imp.getRoi() != null)
+                showStatus();
+            if (updateFullWindow)
+            {
+                updateFullWindow = false;
+                imp?.draw();
+            }
         }
 
         public void drawRoiBrush(Graphics g)
@@ -1736,7 +1742,7 @@ namespace ImageK.Gui
          *  points exactly on horizontal borders, are considered outside (inside) at the border
          *  with the lower (higher) y.
          *  */
-        public ImageProcessor getMask()
+        public override ImageProcessor getMask()
         {
             if (shape==null)
                 return null;
@@ -1823,7 +1829,7 @@ namespace ImageK.Gui
         }
 
         /** Always returns -1 since ShapeRois do not have handles. */
-        public int isHandle(int sx, int sy)
+        public override int isHandle(int sx, int sy)
         {
             return -1;
         }
@@ -1910,7 +1916,7 @@ namespace ImageK.Gui
             // return new FloatPolygon(xpf, ypf, n);
         }
 
-        public FloatPolygon getFloatConvexHull()
+        public override FloatPolygon getFloatConvexHull()
         {
             FloatPolygon fp = getFloatPolygon(FLATNESS, /*separateSubpaths=*/ false, /*addPointForClose=*/ false, /*absoluteCoord=*/ true);
             return fp == null ? null : fp.getConvexHull();
@@ -1932,7 +1938,7 @@ namespace ImageK.Gui
         /** Returns all vertex points of the shape as approximated by polygons,
          *  where options may include "close" to add points to close each subpath, and
          *  "separate" to insert NaN values between subpaths (= individual polygons) */
-        public FloatPolygon getFloatPolygon(String options)
+        public override FloatPolygon getFloatPolygon(String options)
         {
             options = options.ToLower();
             bool separateSubpaths = options.IndexOf("separate") >= 0;
